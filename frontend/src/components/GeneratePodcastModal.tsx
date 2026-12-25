@@ -60,9 +60,7 @@ export default function GeneratePodcastModal({
         if (female) setSpeaker1(female.id);
         if (male) setSpeaker2(male.id);
       })
-      .catch(() => {
-        // Fallback defaults remain usable
-      });
+      .catch(() => {});
   }, []);
 
   async function handleGenerate() {
@@ -89,47 +87,44 @@ export default function GeneratePodcastModal({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4 backdrop-blur-sm"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/65 p-4 backdrop-blur-sm"
       role="dialog"
       aria-modal="true"
       aria-label="Generate a podcast"
     >
-      <div className="w-full max-w-xl rounded-2xl border border-line bg-[#18191b] shadow-2xl overflow-hidden">
-        {/* Header */}
+      <div className="w-full max-w-xl rounded-2xl border border-line bg-surface shadow-card-dark overflow-hidden">
         <div className="flex items-start justify-between px-7 pt-7 pb-4">
           <div>
-            <h2 className="text-2xl font-semibold text-white tracking-tight">
+            <h2 className="text-2xl font-bold text-ink tracking-tight">
               Generate a podcast
             </h2>
-            <p className="text-sm text-zinc-400 mt-1">
-              New edits to <span className="text-zinc-200">{setTitle}</span> after the generation will not impact the podcast
+            <p className="text-sm text-muted mt-1">
+              New edits to <span className="text-ink font-medium">{setTitle}</span> after the generation will not impact the podcast
             </p>
           </div>
           <button
             onClick={onClose}
             disabled={generating}
-            className="rounded-full p-2 text-zinc-300 border border-line hover:bg-surface2 hover:text-white transition"
+            className="rounded-full p-2 text-muted border border-line hover:bg-surface2 hover:text-ink transition"
             aria-label="Close"
           >
             <X className="w-5 h-5" />
           </button>
         </div>
 
-        {/* Form rows matching screenshot layout */}
         <div className="px-7 py-2 space-y-5">
           {error && (
-            <div className="flex items-start gap-2 rounded-lg border border-red-500/40 bg-red-500/10 px-4 py-3 text-sm text-red-200">
-              <AlertCircle className="w-4 h-4 mt-0.5 shrink-0 text-red-400" />
+            <div className="flex items-start gap-2 rounded-lg border border-bad/40 bg-bad-soft px-4 py-3 text-sm text-bad">
+              <AlertCircle className="w-4 h-4 mt-0.5 shrink-0" />
               <span className="break-words">{error}</span>
             </div>
           )}
 
-          {/* Type of podcast */}
           <div className="flex items-center justify-between gap-4">
-            <div className="flex items-center gap-2 text-sm font-medium text-zinc-100">
+            <div className="flex items-center gap-2 text-sm font-medium text-ink">
               <label htmlFor="pod-type">Type of podcast*</label>
               <span title="Controls conversation structure and tone">
-                <HelpCircle className="w-4 h-4 text-zinc-400" />
+                <HelpCircle className="w-4 h-4 text-muted" />
               </span>
             </div>
             <select
@@ -137,7 +132,7 @@ export default function GeneratePodcastModal({
               value={podcastType}
               onChange={(e) => setPodcastType(e.target.value)}
               disabled={generating}
-              className="w-56 rounded-full border border-zinc-600 bg-[#121315] px-4 py-2 text-sm text-white focus:border-mint focus:outline-none"
+              className="w-56 rounded-full border border-line bg-canvas px-4 py-2 text-sm text-ink focus:border-brand focus:outline-none"
             >
               {PODCAST_TYPES.map((t) => (
                 <option key={t} value={t}>
@@ -147,9 +142,8 @@ export default function GeneratePodcastModal({
             </select>
           </div>
 
-          {/* Speaker 1 */}
           <div className="flex items-center justify-between gap-4">
-            <label htmlFor="pod-spk1" className="text-sm font-medium text-zinc-100">
+            <label htmlFor="pod-spk1" className="text-sm font-medium text-ink">
               Speaker 1
             </label>
             <select
@@ -157,7 +151,7 @@ export default function GeneratePodcastModal({
               value={speaker1}
               onChange={(e) => setSpeaker1(e.target.value)}
               disabled={generating}
-              className="w-56 rounded-full border border-zinc-600 bg-[#121315] px-4 py-2 text-sm text-white focus:border-mint focus:outline-none"
+              className="w-56 rounded-full border border-line bg-canvas px-4 py-2 text-sm text-ink focus:border-brand focus:outline-none"
             >
               {voices.length > 0 ? (
                 voices.map((v) => (
@@ -171,9 +165,8 @@ export default function GeneratePodcastModal({
             </select>
           </div>
 
-          {/* Speaker 2 */}
           <div className="flex items-center justify-between gap-4">
-            <label htmlFor="pod-spk2" className="text-sm font-medium text-zinc-100">
+            <label htmlFor="pod-spk2" className="text-sm font-medium text-ink">
               Speaker 2
             </label>
             <select
@@ -181,7 +174,7 @@ export default function GeneratePodcastModal({
               value={speaker2}
               onChange={(e) => setSpeaker2(e.target.value)}
               disabled={generating}
-              className="w-56 rounded-full border border-zinc-600 bg-[#121315] px-4 py-2 text-sm text-white focus:border-mint focus:outline-none"
+              className="w-56 rounded-full border border-line bg-canvas px-4 py-2 text-sm text-ink focus:border-brand focus:outline-none"
             >
               {voices.length > 0 ? (
                 voices.map((v) => (
@@ -195,9 +188,8 @@ export default function GeneratePodcastModal({
             </select>
           </div>
 
-          {/* Duration */}
           <div className="flex items-center justify-between gap-4">
-            <label htmlFor="pod-duration" className="text-sm font-medium text-zinc-100">
+            <label htmlFor="pod-duration" className="text-sm font-medium text-ink">
               Duration*
             </label>
             <select
@@ -205,7 +197,7 @@ export default function GeneratePodcastModal({
               value={duration}
               onChange={(e) => setDuration(e.target.value)}
               disabled={generating}
-              className="w-56 rounded-full border border-zinc-600 bg-[#121315] px-4 py-2 text-sm text-white focus:border-mint focus:outline-none"
+              className="w-56 rounded-full border border-line bg-canvas px-4 py-2 text-sm text-ink focus:border-brand focus:outline-none"
             >
               {DURATIONS.map((d) => (
                 <option key={d} value={d}>
@@ -215,9 +207,8 @@ export default function GeneratePodcastModal({
             </select>
           </div>
 
-          {/* Level */}
           <div className="flex items-center justify-between gap-4">
-            <label htmlFor="pod-level" className="text-sm font-medium text-zinc-100">
+            <label htmlFor="pod-level" className="text-sm font-medium text-ink">
               Level (TOPIK)*
             </label>
             <select
@@ -225,7 +216,7 @@ export default function GeneratePodcastModal({
               value={level}
               onChange={(e) => setLevel(e.target.value)}
               disabled={generating}
-              className="w-56 rounded-full border border-zinc-600 bg-[#121315] px-4 py-2 text-sm text-white focus:border-mint focus:outline-none"
+              className="w-56 rounded-full border border-line bg-canvas px-4 py-2 text-sm text-ink focus:border-brand focus:outline-none"
             >
               {LEVELS.map((l) => (
                 <option key={l} value={l}>
@@ -235,13 +226,12 @@ export default function GeneratePodcastModal({
             </select>
           </div>
 
-          {/* Language */}
           <div className="flex items-start justify-between gap-4">
             <div>
-              <label htmlFor="pod-lang" className="text-sm font-medium text-zinc-100">
+              <label htmlFor="pod-lang" className="text-sm font-medium text-ink">
                 Language*
               </label>
-              <p className="text-xs text-zinc-400 mt-0.5">
+              <p className="text-xs text-muted mt-0.5">
                 Pure Korean dialogue or bilingual Korean + English explanations
               </p>
             </div>
@@ -250,7 +240,7 @@ export default function GeneratePodcastModal({
               value={language}
               onChange={(e) => setLanguage(e.target.value)}
               disabled={generating}
-              className="w-56 shrink-0 rounded-full border border-zinc-600 bg-[#121315] px-4 py-2 text-sm text-white focus:border-mint focus:outline-none"
+              className="w-56 shrink-0 rounded-full border border-line bg-canvas px-4 py-2 text-sm text-ink focus:border-brand focus:outline-none"
             >
               {LANGUAGES.map((lang) => (
                 <option key={lang} value={lang}>
@@ -260,9 +250,8 @@ export default function GeneratePodcastModal({
             </select>
           </div>
 
-          {/* Optional topic hint */}
           <div className="flex items-center justify-between gap-4">
-            <label htmlFor="pod-topic" className="text-sm font-medium text-zinc-300">
+            <label htmlFor="pod-topic" className="text-sm font-medium text-muted">
               Scenario (optional)
             </label>
             <input
@@ -270,21 +259,20 @@ export default function GeneratePodcastModal({
               value={topicHint}
               onChange={(e) => setTopicHint(e.target.value)}
               disabled={generating}
-              placeholder="e.g., Ordering coffee in Seoul"
-              className="w-56 rounded-full border border-zinc-700 bg-[#121315] px-4 py-1.5 text-sm text-white placeholder:text-zinc-500 focus:border-mint focus:outline-none"
+              placeholder="e.g., Walking to a cafe on a rainy day"
+              className="w-56 rounded-full border border-line bg-canvas px-4 py-1.5 text-sm text-ink placeholder:text-muted/70 focus:border-brand focus:outline-none"
             />
           </div>
 
           <div className="border-t border-line pt-4">
-            {/* Check In Questions toggle */}
             <div className="flex items-center justify-between gap-4">
               <div className="flex items-center gap-3">
-                <div className="w-9 h-9 rounded-lg bg-zinc-800 border border-zinc-700 flex items-center justify-center text-zinc-200">
+                <div className="w-9 h-9 rounded-lg bg-surface2 border border-line flex items-center justify-center text-star">
                   <Crown className="w-4 h-4" />
                 </div>
                 <div>
-                  <div className="text-sm font-medium text-zinc-100">Check In Questions</div>
-                  <div className="text-xs text-zinc-400">
+                  <div className="text-sm font-semibold text-ink">Check In Questions</div>
+                  <div className="text-xs text-muted">
                     Answer comprehension questions while the podcast plays
                   </div>
                 </div>
@@ -297,7 +285,7 @@ export default function GeneratePodcastModal({
                 onClick={() => setCheckInEnabled((v) => !v)}
                 disabled={generating}
                 className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors ${
-                  checkInEnabled ? "bg-mint" : "bg-zinc-600"
+                  checkInEnabled ? "bg-brand" : "bg-surface2 border border-line"
                 }`}
               >
                 <span
@@ -310,23 +298,22 @@ export default function GeneratePodcastModal({
           </div>
         </div>
 
-        {/* Footer */}
         <div className="flex items-center justify-between px-7 pt-6 pb-7">
-          <div className="text-xs text-zinc-500">
+          <div className="text-xs text-muted">
             {providerName ? `TTS: ${providerName}` : ""}
           </div>
           <div className="flex items-center gap-3">
             <button
               onClick={onClose}
               disabled={generating}
-              className="rounded-full border border-zinc-600 px-6 py-2 text-sm font-medium text-white hover:bg-surface2 disabled:opacity-50 transition"
+              className="rounded-full border border-line px-6 py-2 text-sm font-semibold text-ink hover:bg-surface2 disabled:opacity-50 transition"
             >
               Cancel
             </button>
             <button
               onClick={handleGenerate}
               disabled={generating}
-              className="flex items-center gap-2 rounded-full bg-mint px-7 py-2 text-sm font-semibold text-zinc-950 hover:bg-mint-bright disabled:opacity-70 transition"
+              className="flex items-center gap-2 rounded-full bg-brand px-7 py-2 text-sm font-semibold text-white hover:bg-brand-hover disabled:opacity-70 transition"
             >
               {generating ? (
                 <>

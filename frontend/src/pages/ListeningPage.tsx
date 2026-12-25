@@ -1,7 +1,6 @@
 import { useEffect, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import {
-  ArrowLeft,
   Headphones,
   Volume2,
   Turtle,
@@ -10,6 +9,7 @@ import {
   RotateCcw,
   Loader2,
   Trophy,
+  X,
 } from "lucide-react";
 import { api } from "../api";
 import type { Card, StudySetDetail } from "../types";
@@ -72,7 +72,6 @@ export default function ListeningPage() {
 
   const current = queue[0] || null;
 
-  // Auto-play current question & prefetch the next 3 cards into disk/browser cache
   useEffect(() => {
     if (!current) return;
     setAudioError(null);
@@ -131,7 +130,6 @@ export default function ListeningPage() {
     setAnswered("idle");
   }
 
-  // Keyboard shortcuts: R replay, S slow, 1-4 answer, Enter next
   useEffect(() => {
     function onKey(e: KeyboardEvent) {
       if (!current) return;
@@ -152,8 +150,8 @@ export default function ListeningPage() {
 
   if (loading) {
     return (
-      <div className="flex items-center justify-center py-20 text-zinc-400 gap-2">
-        <Loader2 className="w-5 h-5 animate-spin text-mint" />
+      <div className="flex items-center justify-center py-24 text-muted gap-2">
+        <Loader2 className="w-5 h-5 animate-spin text-brand" />
         Loading Listening Quiz...
       </div>
     );
@@ -162,91 +160,91 @@ export default function ListeningPage() {
   const pct = totalInitial > 0 ? Math.min(100, Math.round((completed / totalInitial) * 100)) : 0;
 
   return (
-    <div className="max-w-2xl mx-auto space-y-6">
-      <div className="flex items-center justify-between">
+    <div className="max-w-3xl mx-auto space-y-5">
+      {/* Focus Header */}
+      <div className="flex items-center justify-between gap-4">
+        <div className="flex items-center gap-2.5 text-sm font-bold text-ink">
+          <Headphones className="w-5 h-5 text-ok" />
+          <span>Listening Quiz</span>
+          <span className="text-muted font-medium">
+            · {completed} / {totalInitial}
+          </span>
+        </div>
         <button
           onClick={() => navigate(`/sets/${id}`)}
-          className="inline-flex items-center gap-1.5 text-sm text-zinc-400 hover:text-white transition"
+          className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-line bg-surface text-muted hover:text-ink transition"
+          aria-label="Exit Listening Quiz"
         >
-          <ArrowLeft className="w-4 h-4" />
-          {setData?.title || "Back"}
+          <X className="w-4 h-4" />
         </button>
-        <div className="inline-flex items-center gap-1.5 rounded-full bg-mint/15 border border-mint/30 px-3 py-1 text-xs font-medium text-mint">
-          <Headphones className="w-3.5 h-3.5" />
-          Audio-to-Meaning Mode
-        </div>
       </div>
 
-      <div className="h-2 w-full rounded-full bg-surface overflow-hidden">
-        <div className="h-full bg-mint transition-all duration-300" style={{ width: `${pct}%` }} />
+      <div className="h-1.5 w-full rounded-full bg-surface2 overflow-hidden">
+        <div className="h-full bg-ok transition-all duration-300" style={{ width: `${pct}%` }} />
       </div>
 
       {!current ? (
-        <div className="rounded-3xl border border-line bg-surface p-10 text-center space-y-5">
-          <div className="w-16 h-16 rounded-2xl bg-mint/15 text-mint flex items-center justify-center mx-auto">
+        <div className="rounded-2xl border border-line bg-surface p-10 text-center space-y-5 shadow-card-dark">
+          <div className="w-16 h-16 rounded-2xl bg-ok-soft text-ok flex items-center justify-center mx-auto">
             <Trophy className="w-8 h-8" />
           </div>
           <div>
-            <h2 className="text-2xl font-bold text-white">Listening Session Complete!</h2>
-            <p className="text-zinc-400 text-sm mt-1">
+            <h2 className="text-2xl font-bold text-ink">Listening Session Complete!</h2>
+            <p className="text-muted text-sm mt-1">
               {correctTotal} correct · {wrongTotal} missed
             </p>
           </div>
           <div className="flex justify-center gap-3">
             <button
               onClick={() => setData && startSession(setData.cards)}
-              className="inline-flex items-center gap-2 rounded-full bg-mint px-6 py-2.5 text-sm font-semibold text-zinc-950 hover:bg-mint-bright"
+              className="inline-flex items-center gap-2 rounded-xl bg-brand px-6 py-2.5 text-sm font-semibold text-white hover:bg-brand-hover"
             >
               <RotateCcw className="w-4 h-4" />
               Practice Again
             </button>
             <button
               onClick={() => navigate(`/sets/${id}`)}
-              className="rounded-full border border-line px-6 py-2.5 text-sm text-zinc-200 hover:bg-surface2"
+              className="rounded-xl border border-line px-6 py-2.5 text-sm font-semibold text-ink hover:bg-surface2"
             >
               Back to Set
             </button>
           </div>
         </div>
       ) : (
-        <div className="rounded-3xl border border-line bg-surface p-7 space-y-6 shadow-xl">
-          {/* Audio prompt box — Korean Hangul is intentionally HIDDEN until answered */}
-          <div className="rounded-2xl border border-line bg-canvas/80 p-8 text-center space-y-5">
+        <div className="rounded-2xl border border-line bg-surface p-7 space-y-6 shadow-card-dark">
+          <div className="rounded-xl border border-line bg-canvas p-8 text-center space-y-5">
             {answered === "idle" ? (
               <>
-                <div className="text-xs uppercase tracking-wider text-mint font-semibold">
-                  Listen carefully & pick the English meaning
+                <div className="text-xs uppercase tracking-wider text-muted font-bold">
+                  Listen & choose the English meaning
                 </div>
-                <div
-                  className="flex items-center justify-center gap-1.5 h-10"
-                  aria-hidden="true"
-                >
+                <div className="flex items-center justify-center gap-1.5 h-10" aria-hidden="true">
                   {["animate-wave-1", "animate-wave-2", "animate-wave-3", "animate-wave-4", "animate-wave-5"].map(
                     (cls, i) => (
                       <span
                         key={i}
-                        className={`w-1.5 rounded-full bg-mint transition-all ${
+                        className={`w-1.5 rounded-full bg-brand transition-all ${
                           isPlaying ? `${cls} h-9` : "h-3 opacity-45"
                         }`}
                       />
                     )
                   )}
                 </div>
-                <div className="text-sm text-zinc-500" data-testid="korean-hidden-hint">
+                <div className="text-sm text-muted" data-testid="korean-hidden-hint">
                   Korean text is hidden until you answer
                 </div>
               </>
             ) : (
               <div className="space-y-2" data-testid="korean-reveal">
-                <div className="text-xs uppercase tracking-wider text-zinc-400">
+                <div className="text-xs uppercase tracking-wider text-muted font-semibold">
                   {answered === "correct" ? "You got it!" : "The spoken word was:"}
                 </div>
-                <div className="text-4xl font-bold text-white">{current.card.korean}</div>
+                <div className="text-4xl font-bold text-ink">{current.card.korean}</div>
                 {current.card.romanization && (
-                  <div className="text-sm text-mint">{current.card.romanization}</div>
+                  <div className="text-sm text-brand font-medium">{current.card.romanization}</div>
                 )}
                 {current.card.example && (
-                  <div className="text-xs text-zinc-400 pt-1">{current.card.example}</div>
+                  <div className="text-xs text-muted pt-1">{current.card.example}</div>
                 )}
               </div>
             )}
@@ -254,41 +252,40 @@ export default function ListeningPage() {
             <div className="flex flex-wrap items-center justify-center gap-3">
               <button
                 onClick={() => replay(1.0)}
-                className="inline-flex items-center gap-2 rounded-full bg-mint px-6 py-2.5 text-sm font-semibold text-zinc-950 hover:bg-mint-bright transition"
+                className="inline-flex items-center gap-2 rounded-xl bg-brand px-6 py-2.5 text-sm font-semibold text-white hover:bg-brand-hover transition"
               >
                 <Volume2 className="w-4 h-4" />
                 {answered === "idle" ? "Play Audio (R)" : "Replay (R)"}
               </button>
               <button
                 onClick={() => replay(0.75)}
-                className="inline-flex items-center gap-2 rounded-full border border-line bg-surface2 px-5 py-2.5 text-sm font-medium text-zinc-200 hover:border-mint/50 transition"
+                className="inline-flex items-center gap-2 rounded-xl border border-line bg-surface px-5 py-2.5 text-sm font-semibold text-ink hover:border-brand transition"
               >
-                <Turtle className="w-4 h-4 text-mint" />
+                <Turtle className="w-4 h-4 text-brand" />
                 Slow 0.75x (S)
               </button>
             </div>
 
-            {audioError && <p className="text-xs text-red-400">{audioError}</p>}
+            {audioError && <p className="text-xs text-bad">{audioError}</p>}
           </div>
 
-          {/* 4 English options */}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3" data-testid="listening-options">
             {current.options.map((opt, idx) => {
               const isTarget = opt.id === current.card.id;
               const isChosen = selectedId === opt.id;
-              let cls = "border-line bg-canvas hover:border-mint/50 text-zinc-100";
+              let cls = "border-line bg-canvas hover:border-brand text-ink";
               if (answered !== "idle") {
-                if (isTarget) cls = "border-emerald-400 bg-emerald-500/15 text-emerald-100";
-                else if (isChosen) cls = "border-red-400 bg-red-500/15 text-red-100";
-                else cls = "border-line bg-canvas/40 text-zinc-500";
+                if (isTarget) cls = "border-ok bg-ok-soft text-ok";
+                else if (isChosen) cls = "border-bad bg-bad-soft text-bad";
+                else cls = "border-line bg-canvas/50 text-muted";
               }
               return (
                 <button
                   key={opt.id}
                   onClick={() => chooseOption(opt)}
-                  className={`flex items-center gap-3 rounded-xl border px-4 py-4 text-left text-sm font-medium transition ${cls}`}
+                  className={`flex items-center gap-3 rounded-xl border-2 px-4 py-4 text-left text-sm font-semibold transition ${cls}`}
                 >
-                  <span className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-md bg-surface2 text-xs text-zinc-400 border border-line">
+                  <span className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-md bg-surface2 text-xs text-muted border border-line">
                     {idx + 1}
                   </span>
                   <span>{opt.english}</span>
@@ -302,13 +299,13 @@ export default function ListeningPage() {
               <div className="flex items-center gap-2 text-sm">
                 {answered === "correct" ? (
                   <>
-                    <CheckCircle2 className="w-5 h-5 text-emerald-400" />
-                    <span className="text-emerald-300 font-medium">Nice ear!</span>
+                    <CheckCircle2 className="w-5 h-5 text-ok" />
+                    <span className="text-ok font-bold">Nice ear!</span>
                   </>
                 ) : (
                   <>
-                    <XCircle className="w-5 h-5 text-red-400" />
-                    <span className="text-red-300 font-medium">
+                    <XCircle className="w-5 h-5 text-bad" />
+                    <span className="text-bad font-bold">
                       Not quite — we’ll replay this one later.
                     </span>
                   </>
@@ -316,7 +313,7 @@ export default function ListeningPage() {
               </div>
               <button
                 onClick={advance}
-                className="rounded-full bg-mint px-6 py-2 text-sm font-semibold text-zinc-950 hover:bg-mint-bright transition"
+                className="rounded-xl bg-brand px-6 py-2.5 text-sm font-semibold text-white hover:bg-brand-hover transition"
               >
                 Next Word
               </button>
@@ -325,7 +322,7 @@ export default function ListeningPage() {
         </div>
       )}
 
-      <p className="text-center text-xs text-zinc-500">
+      <p className="text-center text-xs text-muted">
         Shortcuts: R replay · S slow (0.75x) · 1–4 choose answer · Enter continue
       </p>
     </div>

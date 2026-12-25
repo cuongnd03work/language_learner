@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import logging
 import re
 from typing import Optional
 
@@ -10,13 +11,19 @@ from providers.llm.factory import get_llm_provider
 from providers.tts.factory import get_podcast_tts_provider
 from services.audio import concat_segments_with_pauses
 
+logger = logging.getLogger("koriflow.podcast")
+
 _HANGUL_RE = re.compile(r"[\uac00-\ud7af]")
+_JAPANESE_KANA_RE = re.compile(r"[\u3040-\u30ff\u31f0-\u31ff]")
+_CJK_RE = re.compile(r"[\u4e00-\u9fff\u3400-\u4dbf]")
+_LATIN_WORD_RE = re.compile(r"[A-Za-z]+")
+_KNOWN_TYPOS = ("좋해요", "괜찬아", "맜있", "갔애요", "먹애요")
 
 DURATION_TURN_TARGETS = {
-    "Auto": "8 to 12 dialogue turns",
-    "Short (~1 min)": "6 to 8 dialogue turns",
-    "Medium (~2 min)": "10 to 14 dialogue turns",
-    "Long (~4 min)": "16 to 22 dialogue turns",
+    "Auto": "8~10턴 (자연스러운 길이)",
+    "Short (~1 min)": "6~8턴 (약 1분)",
+    "Medium (~2 min)": "10~12턴 (약 2분)",
+    "Long (~4 min)": "14~18턴 (약 4분)",
 }
 
 
@@ -40,7 +47,9 @@ def _default_speaker_name(voice_id: str, fallback: str) -> str:
     return label_map.get(voice_id, fallback)
 
 
-def _match_vocab_in_line(korean_text: str, vocab_cards: list[dict], claimed: list[str] | None = None) -> list[dict]:
+def _match_vocab_in_line(
+    korean_text: str, vocab_cards: list[dict], claimed: list[str] | None = None
+) -> list[dict]:
     """Guarantees every vocabulary word appearing in a line is highlighted with its meaning."""
     found: list[dict] = []
     seen: set[str] = set()
@@ -50,9 +59,14 @@ def _match_vocab_in_line(korean_text: str, vocab_cards: list[dict], claimed: lis
         word = card["korean"].strip()
         if not word or word in seen:
             continue
-        # Match full word or dictionary-verb stem (drop trailing '다' for Korean verbs/adjectives)
         stem = word[:-1] if len(word) >= 2 and word.endswith("다") else word
-        if word in korean_text or (len(stem) >= 2 and stem in korean_text) or word in claimed_set:
+        first_token = word.split()[0] if " " in word else word
+        if (
+            word in korean_text
+            or (len(stem) >= 2 and stem in korean_text)
+            or (len(first_token) >= 2 and first_token in korean_text)
+            or word in claimed_set
+        ):
             found.append(
                 {
                     "card_id": card["id"],
@@ -63,6 +77,40 @@ def _match_vocab_in_line(korean_text: str, vocab_cards: list[dict], claimed: lis
             )
             seen.add(word)
     return found
+
+
+def find_foreign_script_issues(dialogue: list[dict], language: str) -> list[str]:
+    """Zero-cost Python validator catching Japanese/Chinese/Latin leaks & obvious typos."""
+    issues: list[str] = []
+    korean_only = language.strip().lower() == "korean"
+    for idx, turn in enumerate(dialogue):
+        if not isinstance(turn, dict):
+            continue
+        txt = str(turn.get("korean") or turn.get("text") or "")
+        if not txt:
+            continue
+        if _JAPANESE_KANA_RE.search(txt):
+            issues.append(f"Line {idx}: contains Japanese characters -> {txt[:80]}")
+        if _CJK_RE.search(txt):
+            issues.append(f"Line {idx}: contains Chinese/Kanji/Hanja characters -> {txt[:80]}")
+        if korean_only:
+            latin = _LATIN_WORD_RE.findall(txt)
+            if latin:
+                issues.append(f"Line {idx}: contains non-Korean Latin words {latin} -> {txt[:80]}")
+        for bad in _KNOWN_TYPOS:
+            if bad in txt:
+                issues.append(f"Line {idx}: typo '{bad}' -> {txt[:80]}")
+    return issues
+
+
+def _strip_stray_foreign_chars(text: str, korean_only: bool) -> str:
+    cleaned = _JAPANESE_KANA_RE.sub("", text)
+    cleaned = _CJK_RE.sub("", cleaned)
+    if korean_only:
+        cleaned = _LATIN_WORD_RE.sub("", cleaned)
+    cleaned = re.sub(r"좋해요", "좋아요", cleaned)
+    cleaned = re.sub(r"\s{2,}", " ", cleaned).strip()
+    return cleaned
 
 
 def _build_prompts(
@@ -77,71 +125,76 @@ def _build_prompts(
     topic_hint: str,
 ) -> tuple[str, str]:
     turn_guide = DURATION_TURN_TARGETS.get(duration, DURATION_TURN_TARGETS["Auto"])
-    vocab_lines = "\n".join(
-        f"- {c['korean']} ({c['english']})" for c in vocab_cards
-    )
+    vocab_lines = "\n".join(f"- {c['korean']} : {c['english']}" for c in vocab_cards)
 
     if language == "Korean + English":
-        lang_instruction = (
-            "Write a natural bilingual Korean + English podcast where the hosts converse primarily in Korean "
-            "and briefly explain or weave in English meanings naturally so a learner understands the vocabulary in context. "
-            "Each line's `korean` field should contain the spoken text (matching its language), and `english` should be the full English translation/summary."
+        lang_rule = (
+            "한국어를 중심으로 자연스럽게 대화하되, 꼭 필요한 곳에서만 영어로 짧게 의미를 설명하는 이중언어 팟캐스트로 작성하세요. "
+            "단, 일본어(히라가나/가타카나/한자), 중국어, 스페인어 등 제3의 외국어는 절대 섞지 마세요."
         )
     else:
-        lang_instruction = (
-            "Write the spoken dialogue strictly in natural Korean (`korean` field) appropriate for the learner level, "
-            "with no English words inside `korean`. Put the natural English translation in the `english` field."
+        lang_rule = (
+            "모든 대사(`korean` 필드)는 100% 순수한 자연스러운 한국어(한글, 숫자, 기본 문장부호만)로 작성하세요. "
+            "영어 단어, 일본어(히라가나/가타카나/한자), 중국어, 스페인어(예: Bueno 등)는 단 한 글자도 포함하지 마세요."
         )
 
-    check_in_instruction = (
-        """Include 2 to 3 multiple-choice `check_in_questions` that test listening comprehension of the dialogue or vocabulary.
-Each check-in question must have:
-- `after_line_index`: 0-based index of the dialogue line after which the audio should pause for this question
-- `question`: short question in English
-- `options`: array of exactly 4 concise answer strings
-- `correct_index`: integer 0..3
-- `explanation`: 1 concise sentence explaining the answer"""
+    check_in_rule = (
+        """대화 내용과 핵심 어휘의 이해도를 확인하는 `check_in_questions`를 2~3개 포함하세요.
+- `after_line_index`: 질문을 보여줄 대사의 0부터 시작하는 인덱스
+- `question`: 짧은 영어 질문
+- `options`: 정확히 4개의 간결한 영어 보기
+- `correct_index`: 0~3 정수
+- `explanation`: 정답 이유를 영어로 1문장"""
         if check_in_enabled
-        else "Set `check_in_questions` to an empty array []."
+        else "`check_in_questions`는 빈 배열 `[]`로 반환하세요."
     )
 
     system_prompt = (
-        "You are an expert Korean language teacher and podcast scriptwriter. "
-        "You ALWAYS respond with a single valid JSON object matching the exact requested schema. "
-        "Do not wrap it in commentary."
+        "당신은 서울에서 태어나 자란 한국어 원어민 라디오 작가이자 한국어 교육 전문가입니다. "
+        "번역투나 교과서처럼 딱딱한 문장을 피하고, 실제 한국인들이 카페나 길에서 나누는 자연스럽고 매끄러운 구어체(해요체) 대본을 작성합니다. "
+        "일본어·중국어·스페인어 등 다른 언어의 글자를 절대 섞지 마세요. "
+        "반드시 요청된 JSON 객체 하나만 출력하고, 설명이나 코드블록 바깥 텍스트는 쓰지 마세요."
     )
 
-    user_prompt = f"""Create a Korean learning podcast script using the vocabulary list below.
+    few_shot = f"""자연스러운 한국어 대화 예시 (톤 참고용):
+- {speaker1_name}: "어, {speaker2_name} 씨, 오늘 날씨 진짜 쌀쌀하네요. 따뜻한 거 마실래요?"
+- {speaker2_name}: "그러게요! 아침에 나올 때 깜짝 놀랐어요. 저는 따뜻한 라떼 한 잔 할래요."
+- {speaker1_name}: "아, 저도요. 근데 오늘 저녁에 비 온대요. 우산 챙겨 오셨어요?" """
 
-Settings:
-- Podcast type/style: {podcast_type}
-- Speaker 1 name: {speaker1_name}
-- Speaker 2 name: {speaker2_name}
-- Target length: {turn_guide} ({duration})
-- Learner level: {level}
-- Language mode: {language}
-{f'- Topic hint: {topic_hint}' if topic_hint.strip() else ''}
+    user_prompt = f"""아래 단어 목록을 자연스럽게 녹여서 한국어 학습용 팟캐스트 대본을 작성해 주세요.
 
-Vocabulary to naturally weave into the dialogue (use as many as possible, keeping them recognizable):
+[설정]
+- 형식: {podcast_type}
+- 화자 1: {speaker1_name} (`speaker1`)
+- 화자 2: {speaker2_name} (`speaker2`)
+- 길이: {turn_guide}
+- 학습자 수준: {level}
+- 언어 모드: {language}
+{f'- 상황/주제: {topic_hint}' if topic_hint.strip() else '- 상황/주제: 단어 목록에 가장 잘 어울리는 하나의 구체적인 일상 상황'}
+
+[핵심 어휘 — 문맥에 맞게 자연스럽게 활용형으로 변형해 사용]
 {vocab_lines}
 
-Language instructions:
-{lang_instruction}
+[필수 품질 규칙]
+1. {lang_rule}
+2. 반드시 **하나의 일관된 시간·장소·상황**을 처음부터 끝까지 유지하세요. (예: 처음에 "내일 눈 온대요"라고 했으면 뒤에 "오늘 눈 와요"처럼 모순되지 않게!)
+3. 한국어 원어민이 실제로 쓰는 추임새(`진짜요?`, `그러게요`, `근데`, `아, 맞다`, `좋죠`)를 적당히 섞고, 맞춤법과 조사를 정확히 쓰세요. (`좋해요` 같은 오타 금지 → `좋아요`)
+4. {few_shot}
+5. 영어 번역(`english`)은 대사의 실제 뉘앙스를 살린 자연스러운 영어로 작성하세요.
+6. Check-in 질문 규칙:
+{check_in_rule}
 
-Check-in questions instruction:
-{check_in_instruction}
-
-Return EXACTLY this JSON schema:
+정확히 아래 JSON 형식으로만 응답하세요:
 {{
-  "title": "Engaging short title (English + optional Korean)",
-  "summary": "1-2 sentence overview of the episode",
+  "title": "짧고 흥미로운 제목 (영어 + 한국어)",
+  "summary": "에피소드 한두 문장 영어 요약",
   "dialogue": [
     {{
-      "speaker": "speaker1" | "speaker2",
-      "speaker_name": "{speaker1_name}" or "{speaker2_name}",
-      "korean": "The exact text to be spoken aloud by TTS",
-      "english": "English translation of this turn",
-      "target_words": ["exact vocabulary word(s) from the list used in this line"]
+      "speaker": "speaker1",
+      "speaker_name": "{speaker1_name}",
+      "korean": "자연스러운 한국어 대사",
+      "english": "Natural English translation",
+      "target_words": ["사용한 핵심 어휘 원형"]
     }}
   ],
   "check_in_questions": [
@@ -155,6 +208,56 @@ Return EXACTLY this JSON schema:
   ]
 }}"""
     return system_prompt, user_prompt
+
+
+async def _proofread_script(
+    llm,
+    script: dict,
+    vocab_cards: list[dict],
+    level: str,
+    language: str,
+    issues: list[str],
+) -> dict:
+    """Native Korean editor pass to remove foreign-token leaks, typos, and awkward phrasing."""
+    vocab_summary = ", ".join(c["korean"] for c in vocab_cards)
+    issues_block = (
+        "\n[자동 감지된 오류 — 반드시 모두 수정]\n" + "\n".join(f"- {i}" for i in issues)
+        if issues
+        else ""
+    )
+    korean_only_note = (
+        "`korean` 필드에 한글·숫자·문장부호 이외의 문자(영어, 일본어, 한자, 스페인어 등)를 단 한 글자도 남기지 마세요."
+        if language == "Korean"
+        else "제3의 외국어(일본어, 한자, 스페인어 등)를 단 한 글자도 남기지 마세요."
+    )
+
+    system_prompt = (
+        "당신은 꼼꼼한 한국어 원어민 방송 대본 교열자입니다. "
+        "주어진 JSON 대본을 읽고 어색한 번역투, 맞춤법 오류, 외국어 섞임, 앞뒤 모순을 완벽하게 고친 뒤 "
+        "동일한 JSON 스키마 그대로 출력하세요."
+    )
+    user_prompt = f"""아래 팟캐스트 대본 JSON을 한국어 원어민 기준으로 교열해 주세요.
+
+[교열 체크리스트]
+1. {korean_only_note}
+2. 맞춤법/조사/활용형 오류 수정 (예: `좋해요` → `좋아요`, `같이 쓸게요` → `같이 써요`, `먹어요?` → `먹을래요?`)
+3. 처음부터 끝까지 시간대·날씨·사건이 서로 모순되지 않도록 논리를 맞추세요.
+4. 핵심 어휘({vocab_summary})는 최대한 그대로 살리되, 문장이 {level} 수준에서 자연스럽게 흐르게 다듬으세요.
+5. `english` 번역과 `check_in_questions`의 정답도 수정된 한국어 대본과 정확히 일치시키세요.
+{issues_block}
+
+[원본 JSON]
+{json.dumps(script, ensure_ascii=False)}"""
+
+    try:
+        revised = await llm.generate_json(
+            system_prompt=system_prompt, user_prompt=user_prompt, temperature=0.3
+        )
+        if isinstance(revised, dict) and isinstance(revised.get("dialogue"), list) and revised["dialogue"]:
+            return revised
+    except Exception as exc:
+        logger.warning("Proofread pass failed, keeping original draft: %s", exc)
+    return script
 
 
 async def generate_podcast_episode(
@@ -210,12 +313,32 @@ async def generate_podcast_episode(
     )
 
     llm = get_llm_provider()
-    raw_script = await llm.generate_json(system_prompt=system_prompt, user_prompt=user_prompt, temperature=0.7)
+    raw_script = await llm.generate_json(
+        system_prompt=system_prompt,
+        user_prompt=user_prompt,
+        temperature=settings.llm_temperature,
+    )
 
     raw_dialogue = raw_script.get("dialogue") or []
     if not isinstance(raw_dialogue, list) or not raw_dialogue:
         raise ValueError("LLM did not return any dialogue lines.")
 
+    # Foreign-script & typo validator + optional native Korean proofread pass
+    issues = find_foreign_script_issues(raw_dialogue, language)
+    if settings.podcast_proofread_pass or issues:
+        if issues:
+            logger.warning("Foreign/typo issues detected in draft podcast: %s", issues)
+        raw_script = await _proofread_script(
+            llm=llm,
+            script=raw_script,
+            vocab_cards=vocab_cards,
+            level=level,
+            language=language,
+            issues=issues,
+        )
+        raw_dialogue = raw_script.get("dialogue") or raw_dialogue
+
+    korean_only = language.strip().lower() == "korean"
     tts = get_podcast_tts_provider()
     segments = []
     normalized_dialogue: list[dict] = []
@@ -224,12 +347,11 @@ async def generate_podcast_episode(
         if not isinstance(turn, dict):
             continue
         spoken = str(turn.get("korean") or turn.get("text") or "").strip()
+        spoken = _strip_stray_foreign_chars(spoken, korean_only=korean_only)
         if not spoken:
             continue
         raw_spk = str(turn.get("speaker") or "").lower()
-        is_s2 = raw_spk in ("speaker2", "speaker_2", "2", "b") or (
-            raw_spk == "" and idx % 2 == 1
-        )
+        is_s2 = raw_spk in ("speaker2", "speaker_2", "2", "b") or (raw_spk == "" and idx % 2 == 1)
         speaker_key = "speaker2" if is_s2 else "speaker1"
         voice_id = speaker2_voice if is_s2 else speaker1_voice
         spk_display = str(turn.get("speaker_name") or (s2_name if is_s2 else s1_name)).strip()
@@ -264,7 +386,6 @@ async def generate_podcast_episode(
         line["start_ms"] = start_ms
         line["end_ms"] = end_ms
 
-    # Normalize check-in questions
     normalized_check_ins: list[dict] = []
     if check_in_questions:
         raw_qs = raw_script.get("check_in_questions") or []

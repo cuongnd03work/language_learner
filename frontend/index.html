@@ -3,9 +3,25 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>KoriFlow — Local Korean Learning Studio</title>
+    <title>KoriFlow — Korean Flashcards, Learn & Podcasts</title>
+    <script>
+      (function () {
+        try {
+          var saved = localStorage.getItem("koriflow_theme") || "midnight";
+          var root = document.documentElement;
+          root.classList.remove("dark", "theme-obsidian");
+          if (saved === "light") {
+            // light uses :root tokens
+          } else if (saved === "obsidian") {
+            root.classList.add("dark", "theme-obsidian");
+          } else {
+            root.classList.add("dark");
+          }
+        } catch (e) {}
+      })();
+    </script>
   </head>
-  <body class="bg-canvas text-zinc-100 antialiased selection:bg-mint/30 selection:text-white">
+  <body class="bg-canvas text-ink antialiased">
     <div id="root"></div>
     <script type="module" src="/src/main.tsx"></script>
   </body>

@@ -20,6 +20,8 @@ def update_card_progress(card_id: int, payload: ProgressUpdate) -> dict:
         listening_correct = int(card["listening_correct"])
         listening_wrong = int(card["listening_wrong"])
         mastery_status = card["mastery_status"]
+        familiarity = int(card["familiarity"] or 0)
+        starred = int(payload.starred) if payload.starred is not None else int(card["starred"] or 0)
 
         if payload.mode == "listening" and payload.correct is not None:
             if payload.correct:
@@ -28,30 +30,44 @@ def update_card_progress(card_id: int, payload: ProgressUpdate) -> dict:
             else:
                 listening_wrong += 1
                 wrong_count += 1
+                if familiarity > 0:
+                    familiarity = max(0, familiarity - 1)
                 mastery_status = "learning"
         elif payload.mode in ("learn", "flashcard") and payload.correct is not None:
             if payload.correct:
                 correct_count += 1
             else:
                 wrong_count += 1
+                if payload.mode == "learn":
+                    familiarity = 0
                 mastery_status = "learning"
 
-        if payload.mastery_status is not None:
+        if payload.familiarity is not None:
+            familiarity = max(0, min(2, int(payload.familiarity)))
+            mastery_status = "mastered" if familiarity == 2 else ("learning" if familiarity == 1 else "new")
+        elif payload.mastery_status is not None:
             mastery_status = payload.mastery_status
-        elif payload.correct is True and correct_count >= 2 and mastery_status == "new":
-            mastery_status = "learning"
-        elif payload.correct is True and correct_count >= 4 and mastery_status != "mastered":
-            mastery_status = "mastered"
+            familiarity = 2 if mastery_status == "mastered" else (1 if mastery_status == "learning" else 0)
+        elif payload.correct is True and payload.mode != "learn":
+            if correct_count >= 4:
+                familiarity = 2
+                mastery_status = "mastered"
+            elif correct_count >= 1 and familiarity == 0:
+                familiarity = 1
+                mastery_status = "learning"
 
         conn.execute(
             """
             UPDATE cards
-            SET mastery_status = ?, correct_count = ?, wrong_count = ?,
+            SET mastery_status = ?, familiarity = ?, starred = ?,
+                correct_count = ?, wrong_count = ?,
                 listening_correct = ?, listening_wrong = ?
             WHERE id = ?
             """,
             (
                 mastery_status,
+                familiarity,
+                starred,
                 correct_count,
                 wrong_count,
                 listening_correct,

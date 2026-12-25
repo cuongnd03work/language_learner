@@ -42,8 +42,27 @@ CREATE TABLE IF NOT EXISTS study_sets (
     title TEXT NOT NULL,
     description TEXT NOT NULL DEFAULT '',
     source_type TEXT NOT NULL DEFAULT 'manual',
+    last_viewed_at TEXT,
     created_at TEXT NOT NULL,
     updated_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS folders (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    name TEXT NOT NULL,
+    description TEXT NOT NULL DEFAULT '',
+    pinned INTEGER NOT NULL DEFAULT 0,
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS folder_sets (
+    folder_id INTEGER NOT NULL,
+    set_id INTEGER NOT NULL,
+    added_at TEXT NOT NULL,
+    PRIMARY KEY (folder_id, set_id),
+    FOREIGN KEY (folder_id) REFERENCES folders(id) ON DELETE CASCADE,
+    FOREIGN KEY (set_id) REFERENCES study_sets(id) ON DELETE CASCADE
 );
 
 CREATE TABLE IF NOT EXISTS cards (
@@ -56,6 +75,8 @@ CREATE TABLE IF NOT EXISTS cards (
     note TEXT NOT NULL DEFAULT '',
     imported_audio_path TEXT,
     mastery_status TEXT NOT NULL DEFAULT 'new' CHECK(mastery_status IN ('new', 'learning', 'mastered')),
+    starred INTEGER NOT NULL DEFAULT 0,
+    familiarity INTEGER NOT NULL DEFAULT 0,
     correct_count INTEGER NOT NULL DEFAULT 0,
     wrong_count INTEGER NOT NULL DEFAULT 0,
     listening_correct INTEGER NOT NULL DEFAULT 0,
@@ -102,15 +123,41 @@ STARTER_DECK_CARDS = [
     ("학교", "School", "hakgyo", "저는 매일 버스로 학교에 가요."),
     ("음식", "Food", "eumsik", "한국 음식은 정말 맛있어요."),
     ("시간", "Time", "sigan", "오늘 오후에 시간 있어요?"),
-    ("공부하다", "To study", "gongbuhada", "도서관에서 한국어를 공부하다."),
-    ("만나다", "To meet", "mannada", "카페에서 친구를 만나다."),
-    ("좋아하다", "To like", "joahada", "저는 매운 음식을 좋아하다."),
+    ("공부하다", "To study", "gongbuhada", "도서관에서 한국어를 공부해요."),
+    ("만나다", "To meet", "mannada", "카페에서 친구를 만나요."),
+    ("좋아하다", "To like", "joahada", "저는 매운 음식을 좋아해요."),
 ]
+
+
+def _migrate_cards_table(conn: sqlite3.Connection) -> None:
+    cols = {r[1] for r in conn.execute("PRAGMA table_info(cards)").fetchall()}
+    if "starred" not in cols:
+        conn.execute("ALTER TABLE cards ADD COLUMN starred INTEGER NOT NULL DEFAULT 0;")
+    if "familiarity" not in cols:
+        conn.execute("ALTER TABLE cards ADD COLUMN familiarity INTEGER NOT NULL DEFAULT 0;")
+        conn.execute(
+            """
+            UPDATE cards
+            SET familiarity = CASE mastery_status
+                WHEN 'mastered' THEN 2
+                WHEN 'learning' THEN 1
+                ELSE 0
+            END
+            """
+        )
+
+
+def _migrate_study_sets_table(conn: sqlite3.Connection) -> None:
+    cols = {r[1] for r in conn.execute("PRAGMA table_info(study_sets)").fetchall()}
+    if "last_viewed_at" not in cols:
+        conn.execute("ALTER TABLE study_sets ADD COLUMN last_viewed_at TEXT;")
 
 
 def init_db() -> None:
     with db_session() as conn:
         conn.executescript(SCHEMA_SQL)
+        _migrate_study_sets_table(conn)
+        _migrate_cards_table(conn)
         count = conn.execute("SELECT COUNT(*) FROM study_sets").fetchone()[0]
         if count == 0:
             now = utc_now_iso()
@@ -121,7 +168,7 @@ def init_db() -> None:
                 """,
                 (
                     "Everyday Korean Essentials (TOPIK 1)",
-                    "Starter deck with 12 high-frequency Korean words and expressions for flashcards, listening drills, and podcast generation.",
+                    "Starter deck with 12 high-frequency Korean words and expressions for flashcards, Learn mode, listening drills, and podcasts.",
                     "starter",
                     now,
                     now,
@@ -141,7 +188,14 @@ def init_db() -> None:
 
 
 def row_to_dict(row: sqlite3.Row) -> dict:
-    return dict(row)
+    d = dict(row)
+    if "starred" in d:
+        d["starred"] = bool(d["starred"])
+    if "pinned" in d:
+        d["pinned"] = bool(d["pinned"])
+    if "familiarity" in d:
+        d["familiarity"] = int(d["familiarity"] or 0)
+    return d
 
 
 def parse_podcast_row(row: sqlite3.Row) -> dict:

@@ -23,6 +23,8 @@ def get_status() -> dict:
         "llm_provider": settings.resolved_llm_provider,
         "llm_model": settings.llm_model,
         "llm_base_url": settings.llm_base_url,
+        "llm_enable_thinking": settings.llm_enable_thinking,
+        "podcast_proofread_pass": settings.podcast_proofread_pass,
         "llm_has_api_key": bool(settings.llm_api_key.strip() and settings.llm_api_key.strip() != "your-vllm-api-key"),
         "available_tts_providers": ["supertonic", "qwen3_mlx", "melotts", "http_tts", "macos_say"],
         "available_llm_providers": ["openai_compatible", "gemini", "anthropic"],

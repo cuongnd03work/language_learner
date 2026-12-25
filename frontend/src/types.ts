@@ -20,6 +20,8 @@ export interface SystemStatus {
   llm_provider: string;
   llm_model: string;
   llm_base_url: string;
+  llm_enable_thinking?: boolean;
+  podcast_proofread_pass?: boolean;
   llm_has_api_key: boolean;
   available_tts_providers: string[];
   available_llm_providers: string[];
@@ -31,15 +33,40 @@ export interface StudySet {
   title: string;
   description: string;
   source_type: string;
+  last_viewed_at?: string | null;
+  folder_ids?: number[];
+  folder_names?: string[];
   created_at: string;
   updated_at: string;
   card_count: number;
   mastered_count: number;
   learning_count: number;
+  familiar_count: number;
+  starred_count: number;
   podcast_count: number;
   listening_correct_total: number;
   listening_wrong_total: number;
   listening_accuracy: number | null;
+}
+
+export interface Folder {
+  id: number;
+  name: string;
+  description: string;
+  pinned: boolean;
+  set_count: number;
+  total_cards: number;
+  mastered_cards: number;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface FolderDetail extends Folder {
+  sets: StudySet[];
+}
+
+export interface PodcastSummary extends PodcastEpisode {
+  set_title?: string;
 }
 
 export interface Card {
@@ -52,6 +79,8 @@ export interface Card {
   note: string;
   imported_audio_path: string | null;
   mastery_status: "new" | "learning" | "mastered";
+  familiarity: number; // 0 = Unseen, 1 = Familiar, 2 = Mastered
+  starred: boolean;
   correct_count: number;
   wrong_count: number;
   listening_correct: number;
@@ -63,18 +92,32 @@ export interface StudySetDetail extends StudySet {
   cards: Card[];
 }
 
-export interface ApkgPreview {
-  token: string;
+export interface ApkgFieldMapping {
+  korean_field_idx: number;
+  english_field_idx: number;
+  romanization_field_idx: number | null;
+  example_field_idx: number | null;
+  note_field_idx: number | null;
+}
+
+export interface ApkgDeckPreview {
+  deck_id: string;
   deck_name: string;
   note_count: number;
   fields: string[];
-  suggested_mapping: {
-    korean_field_idx: number;
-    english_field_idx: number;
-    romanization_field_idx: number | null;
-    example_field_idx: number | null;
-    note_field_idx: number | null;
-  };
+  suggested_mapping: ApkgFieldMapping;
+  sample_rows: string[][];
+  has_audio_media: boolean;
+  notes_with_audio: number;
+}
+
+export interface ApkgPreview {
+  token: string;
+  decks: ApkgDeckPreview[];
+  deck_name: string;
+  note_count: number;
+  fields: string[];
+  suggested_mapping: ApkgFieldMapping;
   sample_rows: string[][];
   has_audio_media: boolean;
   notes_with_audio: number;

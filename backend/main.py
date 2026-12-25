@@ -9,7 +9,7 @@ from fastapi.staticfiles import StaticFiles
 
 from config import PROJECT_ROOT, get_settings
 from db import init_db
-from routers import audio, podcasts, sets, study, system
+from routers import audio, folders, podcasts, sets, study, system
 
 
 @asynccontextmanager
@@ -31,6 +31,7 @@ app.add_middleware(
 )
 
 app.include_router(system.router)
+app.include_router(folders.router)
 app.include_router(sets.router)
 app.include_router(study.router)
 app.include_router(audio.router)

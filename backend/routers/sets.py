@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import logging
+import re
 import shutil
 from fastapi import APIRouter, File, HTTPException, UploadFile
 
@@ -7,6 +9,7 @@ from config import get_settings
 from db import db_session, row_to_dict, utc_now_iso
 from models import (
     ApkgCommitRequest,
+    BulkCardsRequest,
     CardCreate,
     CardUpdate,
     PregenerateAudioRequest,
@@ -18,6 +21,25 @@ from services.apkg import commit_apkg_import, preview_apkg
 from services.audio import get_or_create_word_audio
 
 router = APIRouter(prefix="/api", tags=["sets"])
+logger = logging.getLogger("koriflow.apkg")
+
+_LEADING_NUM_RE = re.compile(r"^\s*(?:\d+[.)]\s*|[-•*]\s+)")
+
+
+def _attach_folders_to_set(conn, d: dict) -> dict:
+    f_rows = conn.execute(
+        """
+        SELECT f.id, f.name
+        FROM folder_sets fs
+        JOIN folders f ON f.id = fs.folder_id
+        WHERE fs.set_id = ?
+        ORDER BY f.name COLLATE NOCASE ASC
+        """,
+        (d["id"],),
+    ).fetchall()
+    d["folder_ids"] = [int(r["id"]) for r in f_rows]
+    d["folder_names"] = [str(r["name"]) for r in f_rows]
+    return d
 
 
 def _fetch_set_with_stats(conn, set_id: int) -> dict | None:
@@ -26,8 +48,10 @@ def _fetch_set_with_stats(conn, set_id: int) -> dict | None:
         SELECT
             s.*,
             COUNT(c.id) AS card_count,
-            SUM(CASE WHEN c.mastery_status = 'mastered' THEN 1 ELSE 0 END) AS mastered_count,
-            SUM(CASE WHEN c.mastery_status = 'learning' THEN 1 ELSE 0 END) AS learning_count,
+            SUM(CASE WHEN c.familiarity = 2 OR c.mastery_status = 'mastered' THEN 1 ELSE 0 END) AS mastered_count,
+            SUM(CASE WHEN c.familiarity = 1 OR (c.familiarity = 0 AND c.mastery_status = 'learning') THEN 1 ELSE 0 END) AS learning_count,
+            SUM(CASE WHEN c.familiarity = 1 THEN 1 ELSE 0 END) AS familiar_count,
+            SUM(CASE WHEN c.starred = 1 THEN 1 ELSE 0 END) AS starred_count,
             COALESCE(SUM(c.listening_correct), 0) AS listening_correct_total,
             COALESCE(SUM(c.listening_wrong), 0) AS listening_wrong_total,
             (SELECT COUNT(*) FROM podcasts p WHERE p.set_id = s.id) AS podcast_count
@@ -44,12 +68,14 @@ def _fetch_set_with_stats(conn, set_id: int) -> dict | None:
     d["card_count"] = int(d["card_count"] or 0)
     d["mastered_count"] = int(d["mastered_count"] or 0)
     d["learning_count"] = int(d["learning_count"] or 0)
+    d["familiar_count"] = int(d["familiar_count"] or 0)
+    d["starred_count"] = int(d["starred_count"] or 0)
     d["podcast_count"] = int(d["podcast_count"] or 0)
     total_l = int(d["listening_correct_total"] or 0) + int(d["listening_wrong_total"] or 0)
     d["listening_accuracy"] = (
         round((int(d["listening_correct_total"]) / total_l) * 100) if total_l > 0 else None
     )
-    return d
+    return _attach_folders_to_set(conn, d)
 
 
 @router.get("/sets")
@@ -60,15 +86,17 @@ def list_sets() -> list[dict]:
             SELECT
                 s.*,
                 COUNT(c.id) AS card_count,
-                SUM(CASE WHEN c.mastery_status = 'mastered' THEN 1 ELSE 0 END) AS mastered_count,
-                SUM(CASE WHEN c.mastery_status = 'learning' THEN 1 ELSE 0 END) AS learning_count,
+                SUM(CASE WHEN c.familiarity = 2 OR c.mastery_status = 'mastered' THEN 1 ELSE 0 END) AS mastered_count,
+                SUM(CASE WHEN c.familiarity = 1 OR (c.familiarity = 0 AND c.mastery_status = 'learning') THEN 1 ELSE 0 END) AS learning_count,
+                SUM(CASE WHEN c.familiarity = 1 THEN 1 ELSE 0 END) AS familiar_count,
+                SUM(CASE WHEN c.starred = 1 THEN 1 ELSE 0 END) AS starred_count,
                 COALESCE(SUM(c.listening_correct), 0) AS listening_correct_total,
                 COALESCE(SUM(c.listening_wrong), 0) AS listening_wrong_total,
                 (SELECT COUNT(*) FROM podcasts p WHERE p.set_id = s.id) AS podcast_count
             FROM study_sets s
             LEFT JOIN cards c ON c.set_id = s.id
             GROUP BY s.id
-            ORDER BY s.updated_at DESC, s.id DESC
+            ORDER BY COALESCE(s.last_viewed_at, s.updated_at) DESC, s.id DESC
             """
         ).fetchall()
         results = []
@@ -77,12 +105,14 @@ def list_sets() -> list[dict]:
             d["card_count"] = int(d["card_count"] or 0)
             d["mastered_count"] = int(d["mastered_count"] or 0)
             d["learning_count"] = int(d["learning_count"] or 0)
+            d["familiar_count"] = int(d["familiar_count"] or 0)
+            d["starred_count"] = int(d["starred_count"] or 0)
             d["podcast_count"] = int(d["podcast_count"] or 0)
             total_l = int(d["listening_correct_total"] or 0) + int(d["listening_wrong_total"] or 0)
             d["listening_accuracy"] = (
                 round((int(d["listening_correct_total"]) / total_l) * 100) if total_l > 0 else None
             )
-            results.append(d)
+            results.append(_attach_folders_to_set(conn, d))
         return results
 
 
@@ -105,9 +135,14 @@ def create_set(payload: StudySetCreate) -> dict:
 @router.get("/sets/{set_id}")
 def get_set(set_id: int) -> dict:
     with db_session() as conn:
-        set_data = _fetch_set_with_stats(conn, set_id)
-        if not set_data:
+        existing = conn.execute("SELECT id FROM study_sets WHERE id = ?", (set_id,)).fetchone()
+        if not existing:
             raise HTTPException(status_code=404, detail="Study set not found.")
+        conn.execute(
+            "UPDATE study_sets SET last_viewed_at = ? WHERE id = ?",
+            (utc_now_iso(), set_id),
+        )
+        set_data = _fetch_set_with_stats(conn, set_id)
         cards = conn.execute(
             "SELECT * FROM cards WHERE set_id = ? ORDER BY id ASC", (set_id,)
         ).fetchall()
@@ -152,6 +187,25 @@ def delete_set(set_id: int) -> dict:
     return {"deleted": True, "set_id": set_id}
 
 
+@router.post("/sets/{set_id}/reset-progress")
+def reset_set_progress(set_id: int) -> dict:
+    now = utc_now_iso()
+    with db_session() as conn:
+        if not conn.execute("SELECT id FROM study_sets WHERE id = ?", (set_id,)).fetchone():
+            raise HTTPException(status_code=404, detail="Study set not found.")
+        conn.execute(
+            """
+            UPDATE cards
+            SET familiarity = 0, mastery_status = 'new',
+                correct_count = 0, wrong_count = 0
+            WHERE set_id = ?
+            """,
+            (set_id,),
+        )
+        conn.execute("UPDATE study_sets SET updated_at = ? WHERE id = ?", (now, set_id))
+    return {"reset": True, "set_id": set_id}
+
+
 @router.post("/sets/{set_id}/cards")
 def add_card(set_id: int, payload: CardCreate) -> dict:
     now = utc_now_iso()
@@ -178,6 +232,38 @@ def add_card(set_id: int, payload: CardCreate) -> dict:
         return row_to_dict(row)
 
 
+@router.post("/sets/{set_id}/cards/bulk")
+def add_cards_bulk(set_id: int, payload: BulkCardsRequest) -> dict:
+    now = utc_now_iso()
+    valid = [
+        (
+            set_id,
+            c.korean.strip(),
+            c.english.strip(),
+            c.romanization.strip(),
+            c.example.strip(),
+            c.note.strip(),
+            now,
+        )
+        for c in payload.cards
+        if c.korean.strip() and c.english.strip()
+    ]
+    if not valid:
+        raise HTTPException(status_code=400, detail="No valid Korean/English cards provided.")
+    with db_session() as conn:
+        if not conn.execute("SELECT id FROM study_sets WHERE id = ?", (set_id,)).fetchone():
+            raise HTTPException(status_code=404, detail="Study set not found.")
+        conn.executemany(
+            """
+            INSERT INTO cards (set_id, korean, english, romanization, example, note, created_at)
+            VALUES (?, ?, ?, ?, ?, ?, ?)
+            """,
+            valid,
+        )
+        conn.execute("UPDATE study_sets SET updated_at = ? WHERE id = ?", (now, set_id))
+    return {"set_id": set_id, "added_cards": len(valid)}
+
+
 @router.patch("/cards/{card_id}")
 def update_card(card_id: int, payload: CardUpdate) -> dict:
     with db_session() as conn:
@@ -189,14 +275,25 @@ def update_card(card_id: int, payload: CardUpdate) -> dict:
         roman = payload.romanization.strip() if payload.romanization is not None else existing["romanization"]
         example = payload.example.strip() if payload.example is not None else existing["example"]
         note = payload.note.strip() if payload.note is not None else existing["note"]
-        mastery = payload.mastery_status if payload.mastery_status is not None else existing["mastery_status"]
+        starred = int(payload.starred) if payload.starred is not None else int(existing["starred"] or 0)
+
+        familiarity = int(existing["familiarity"] or 0)
+        mastery = existing["mastery_status"]
+        if payload.familiarity is not None:
+            familiarity = int(payload.familiarity)
+            mastery = "mastered" if familiarity == 2 else ("learning" if familiarity == 1 else "new")
+        elif payload.mastery_status is not None:
+            mastery = payload.mastery_status
+            familiarity = 2 if mastery == "mastered" else (1 if mastery == "learning" else 0)
+
         conn.execute(
             """
             UPDATE cards
-            SET korean = ?, english = ?, romanization = ?, example = ?, note = ?, mastery_status = ?
+            SET korean = ?, english = ?, romanization = ?, example = ?, note = ?,
+                mastery_status = ?, familiarity = ?, starred = ?
             WHERE id = ?
             """,
-            (korean, english, roman, example, note, mastery, card_id),
+            (korean, english, roman, example, note, mastery, familiarity, starred, card_id),
         )
         conn.execute(
             "UPDATE study_sets SET updated_at = ? WHERE id = ?",
@@ -220,47 +317,56 @@ def delete_card(card_id: int) -> dict:
     return {"deleted": True, "card_id": card_id}
 
 
-def _resolve_delimiter(choice: str, custom: str) -> str:
+def _split_cards(raw_text: str, card_delimiter: str, custom_card_delimiter: str) -> list[str]:
+    cd = card_delimiter.lower()
+    if cd == "semicolon":
+        return [chunk.strip() for chunk in raw_text.split(";") if chunk.strip()]
+    if cd == "blankline":
+        return [chunk.strip() for chunk in re.split(r"\r?\n\s*\r?\n", raw_text) if chunk.strip()]
+    if cd == "custom" and custom_card_delimiter:
+        return [chunk.strip() for chunk in raw_text.split(custom_card_delimiter) if chunk.strip()]
+    return [line.strip() for line in raw_text.splitlines() if line.strip()]
+
+
+def _resolve_term_delimiter(line: str, choice: str, custom: str) -> str | None:
     c = choice.lower()
     if c == "tab":
         return "\t"
     if c == "comma":
         return ","
     if c == "dash":
-        return " - "
+        return " - " if " - " in line else ("–" if "–" in line else "-")
+    if c == "colon":
+        return ":"
     if c == "custom" and custom:
         return custom
-    return "\t"
+    # auto
+    for candidate in ("\t", " - ", " – ", " — ", ": ", ":", ","):
+        if candidate in line:
+            return candidate
+    return None
 
 
 @router.post("/sets/import/text")
 def import_text_set(payload: TextImportRequest) -> dict:
-    delim = _resolve_delimiter(payload.term_delimiter, payload.custom_delimiter)
-    parsed_cards: list[tuple[str, str, str]] = []
-    for raw_line in payload.raw_text.splitlines():
-        line = raw_line.strip()
+    chunks = _split_cards(payload.raw_text, payload.card_delimiter, payload.custom_card_delimiter)
+    parsed_cards: list[tuple[str, str, str, str]] = []
+    for raw_line in chunks:
+        line = _LEADING_NUM_RE.sub("", raw_line).strip() if payload.strip_numbering else raw_line.strip()
         if not line:
             continue
-        if delim in line:
-            parts = [p.strip() for p in line.split(delim)]
-        elif "\t" in line:
-            parts = [p.strip() for p in line.split("\t")]
-        elif " - " in line:
-            parts = [p.strip() for p in line.split(" - ")]
-        elif "," in line:
-            parts = [p.strip() for p in line.split(",")]
-        else:
+        delim = _resolve_term_delimiter(line, payload.term_delimiter, payload.custom_delimiter)
+        if not delim or delim not in line:
             continue
+        parts = [p.strip() for p in line.split(delim)]
         if len(parts) < 2:
             continue
         col_a, col_b = parts[0], parts[1]
         col_c = parts[2] if len(parts) >= 3 else ""
-        if payload.swap_columns:
-            ko, en = col_b, col_a
-        else:
-            ko, en = col_a, col_b
+        col_d = parts[3] if len(parts) >= 4 else ""
+        ko, en = (col_b, col_a) if payload.swap_columns else (col_a, col_b)
         if ko and en:
-            parsed_cards.append((ko, en, col_c))
+            parsed_cards.append((ko, en, col_c, col_d))
 
     if not parsed_cards:
         raise HTTPException(
@@ -280,10 +386,10 @@ def import_text_set(payload: TextImportRequest) -> dict:
         set_id = cur.lastrowid
         conn.executemany(
             """
-            INSERT INTO cards (set_id, korean, english, romanization, created_at)
-            VALUES (?, ?, ?, ?, ?)
+            INSERT INTO cards (set_id, korean, english, romanization, example, created_at)
+            VALUES (?, ?, ?, ?, ?, ?)
             """,
-            [(set_id, ko, en, rom, now) for ko, en, rom in parsed_cards],
+            [(set_id, ko, en, rom, ex, now) for ko, en, rom, ex in parsed_cards],
         )
     return {"set_id": set_id, "title": payload.title.strip(), "imported_cards": len(parsed_cards)}
 
@@ -299,6 +405,7 @@ async def apkg_preview_endpoint(file: UploadFile = File(...)) -> dict:
     try:
         return preview_apkg(data, original_filename=filename)
     except Exception as exc:
+        logger.exception("Failed to preview .apkg file '%s'", filename)
         raise HTTPException(status_code=400, detail=f"Failed to read .apkg file: {exc}") from exc
 
 
@@ -315,10 +422,16 @@ def apkg_commit_endpoint(payload: ApkgCommitRequest) -> dict:
             example_field_idx=payload.example_field_idx,
             note_field_idx=payload.note_field_idx,
             import_audio=payload.import_audio,
+            deck_id=payload.deck_id,
+            chunk_size=payload.chunk_size,
+            max_cards=payload.max_cards,
+            folder_id=payload.folder_id,
+            create_folder_name=payload.create_folder_name,
         )
     except FileNotFoundError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
     except Exception as exc:
+        logger.exception("Failed to commit .apkg import (token=%s)", payload.token)
         raise HTTPException(status_code=400, detail=str(exc)) from exc
 
 

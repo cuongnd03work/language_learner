@@ -34,6 +34,11 @@ class Settings(BaseSettings):
     llm_api_key: str = ""
     llm_model: str = "qwen4"
     llm_timeout_seconds: float = 120.0
+    llm_enable_thinking: bool = False
+    llm_temperature: float = 0.5
+    llm_top_p: float = 0.85
+    llm_use_json_mode: bool = False
+    podcast_proofread_pass: bool = True
 
     # Server / Storage
     backend_port: int = 8010

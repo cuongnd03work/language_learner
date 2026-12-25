@@ -1,9 +1,13 @@
 from __future__ import annotations
 
+import logging
+import time
 import httpx
 
 from config import Settings
 from .base import BaseLLMProvider, extract_json_object
+
+logger = logging.getLogger("koriflow.llm")
 
 
 class OpenAICompatibleLLMProvider(BaseLLMProvider):
@@ -16,6 +20,10 @@ class OpenAICompatibleLLMProvider(BaseLLMProvider):
         self._api_key = settings.llm_api_key.strip()
         self.model = settings.llm_model.strip() or "qwen4"
         self._timeout = float(settings.llm_timeout_seconds or 120.0)
+        self._enable_thinking = bool(settings.llm_enable_thinking)
+        self._default_temperature = float(settings.llm_temperature)
+        self._top_p = float(settings.llm_top_p)
+        self._use_json_mode = bool(settings.llm_use_json_mode)
 
     def _endpoint(self) -> str:
         if self._base_url.endswith("/chat/completions"):
@@ -26,27 +34,41 @@ class OpenAICompatibleLLMProvider(BaseLLMProvider):
         self,
         system_prompt: str,
         user_prompt: str,
-        temperature: float = 0.7,
+        temperature: float | None = None,
     ) -> dict:
         headers = {"Content-Type": "application/json"}
         if self._api_key:
             headers["Authorization"] = f"Bearer {self._api_key}"
 
-        payload = {
+        temp = self._default_temperature if temperature is None else float(temperature)
+        payload: dict = {
             "model": self.model,
             "messages": [
                 {"role": "system", "content": system_prompt},
                 {"role": "user", "content": user_prompt},
             ],
-            "temperature": temperature,
-            "response_format": {"type": "json_object"},
+            "temperature": temp,
+            "top_p": self._top_p,
         }
+        if not self._enable_thinking:
+            payload["chat_template_kwargs"] = {"enable_thinking": False}
+        if self._use_json_mode:
+            payload["response_format"] = {"type": "json_object"}
 
+        t0 = time.monotonic()
         async with httpx.AsyncClient(timeout=self._timeout) as client:
             resp = await client.post(self._endpoint(), json=payload, headers=headers)
-            # Some local servers reject response_format; retry once without it on 400/422
+            # Some OpenAI-compatible servers reject chat_template_kwargs or response_format
             if resp.status_code in (400, 422):
-                payload_fallback = {k: v for k, v in payload.items() if k != "response_format"}
+                payload_fallback = {
+                    k: v
+                    for k, v in payload.items()
+                    if k not in ("response_format", "chat_template_kwargs")
+                }
+                logger.warning(
+                    "LLM returned %s with optional kwargs; retrying without them.",
+                    resp.status_code,
+                )
                 resp = await client.post(self._endpoint(), json=payload_fallback, headers=headers)
             if resp.status_code >= 400:
                 detail = resp.text[:500]
@@ -54,6 +76,17 @@ class OpenAICompatibleLLMProvider(BaseLLMProvider):
                     f"LLM API error ({resp.status_code}) from {self._endpoint()}: {detail}"
                 )
             data = resp.json()
+
+        elapsed = time.monotonic() - t0
+        usage = data.get("usage") or {}
+        logger.info(
+            "LLM call complete model=%s thinking=%s elapsed=%.2fs prompt_tokens=%s completion_tokens=%s",
+            self.model,
+            self._enable_thinking,
+            elapsed,
+            usage.get("prompt_tokens"),
+            usage.get("completion_tokens"),
+        )
 
         choices = data.get("choices") or []
         if not choices:

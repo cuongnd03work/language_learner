@@ -14,12 +14,32 @@ class StudySetUpdate(BaseModel):
     description: Optional[str] = None
 
 
+class FolderCreate(BaseModel):
+    name: str = Field(..., min_length=1, max_length=200)
+    description: str = ""
+    pinned: bool = False
+
+
+class FolderUpdate(BaseModel):
+    name: Optional[str] = Field(None, min_length=1, max_length=200)
+    description: Optional[str] = None
+    pinned: Optional[bool] = None
+
+
+class FolderSetsUpdate(BaseModel):
+    set_ids: list[int]
+
+
 class CardCreate(BaseModel):
     korean: str = Field(..., min_length=1)
     english: str = Field(..., min_length=1)
     romanization: str = ""
     example: str = ""
     note: str = ""
+
+
+class BulkCardsRequest(BaseModel):
+    cards: list[CardCreate] = Field(..., min_length=1)
 
 
 class CardUpdate(BaseModel):
@@ -29,21 +49,28 @@ class CardUpdate(BaseModel):
     example: Optional[str] = None
     note: Optional[str] = None
     mastery_status: Optional[Literal["new", "learning", "mastered"]] = None
+    familiarity: Optional[int] = Field(None, ge=0, le=2)
+    starred: Optional[bool] = None
 
 
 class ProgressUpdate(BaseModel):
     mode: Literal["flashcard", "learn", "listening"] = "flashcard"
     correct: Optional[bool] = None
     mastery_status: Optional[Literal["new", "learning", "mastered"]] = None
+    familiarity: Optional[int] = Field(None, ge=0, le=2)
+    starred: Optional[bool] = None
 
 
 class TextImportRequest(BaseModel):
     title: str = Field(..., min_length=1, max_length=200)
     description: str = ""
     raw_text: str = Field(..., min_length=1)
-    term_delimiter: str = "tab"  # tab | comma | dash | custom
+    term_delimiter: str = "auto"  # auto | tab | comma | dash | colon | custom
     custom_delimiter: str = ""
+    card_delimiter: str = "newline"  # newline | semicolon | blankline | custom
+    custom_card_delimiter: str = ""
     swap_columns: bool = False
+    strip_numbering: bool = True
 
 
 class ApkgCommitRequest(BaseModel):
@@ -56,6 +83,11 @@ class ApkgCommitRequest(BaseModel):
     example_field_idx: Optional[int] = None
     note_field_idx: Optional[int] = None
     import_audio: bool = True
+    deck_id: Optional[str] = None
+    chunk_size: Optional[int] = Field(None, ge=1)
+    max_cards: Optional[int] = Field(None, ge=1)
+    folder_id: Optional[int] = None
+    create_folder_name: Optional[str] = None
 
 
 class PregenerateAudioRequest(BaseModel):

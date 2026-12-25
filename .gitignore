@@ -24,3 +24,4 @@ frontend/dist/
 *.log
 tests/tmp_*
 test-results/
+*.apkg

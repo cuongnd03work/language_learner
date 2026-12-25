@@ -10,6 +10,20 @@ from services.podcast import generate_podcast_episode
 router = APIRouter(prefix="/api", tags=["podcasts"])
 
 
+@router.get("/podcasts")
+def list_all_podcasts() -> list[dict]:
+    with db_session() as conn:
+        rows = conn.execute(
+            """
+            SELECT p.*, s.title AS set_title
+            FROM podcasts p
+            LEFT JOIN study_sets s ON s.id = p.set_id
+            ORDER BY p.created_at DESC, p.id DESC
+            """
+        ).fetchall()
+        return [parse_podcast_row(r) for r in rows]
+
+
 @router.get("/sets/{set_id}/podcasts")
 def list_set_podcasts(set_id: int) -> list[dict]:
     with db_session() as conn:

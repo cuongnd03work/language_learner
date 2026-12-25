@@ -1,7 +1,10 @@
 import type {
   ApkgPreview,
   Card,
+  Folder,
+  FolderDetail,
   PodcastEpisode,
+  PodcastSummary,
   StudySet,
   StudySetDetail,
   SystemStatus,
@@ -38,6 +41,48 @@ export const api = {
       { method: "DELETE" }
     ),
 
+  listFolders: () => request<Folder[]>("/api/folders"),
+
+  createFolder: (name: string, description = "", pinned = false) =>
+    request<FolderDetail>("/api/folders", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ name, description, pinned }),
+    }),
+
+  getFolder: (folderId: number) => request<FolderDetail>(`/api/folders/${folderId}`),
+
+  updateFolder: (
+    folderId: number,
+    payload: { name?: string; description?: string; pinned?: boolean }
+  ) =>
+    request<Folder>(`/api/folders/${folderId}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+    }),
+
+  deleteFolder: (folderId: number, deleteSets = false) =>
+    request<{ deleted: boolean; deleted_sets: number }>(
+      `/api/folders/${folderId}?delete_sets=${deleteSets}`,
+      { method: "DELETE" }
+    ),
+
+  addSetToFolder: (folderId: number, setId: number) =>
+    request<Folder>(`/api/folders/${folderId}/sets/${setId}`, { method: "POST" }),
+
+  removeSetFromFolder: (folderId: number, setId: number) =>
+    request<Folder>(`/api/folders/${folderId}/sets/${setId}`, { method: "DELETE" }),
+
+  setFolderSets: (folderId: number, setIds: number[]) =>
+    request<Folder>(`/api/folders/${folderId}/sets`, {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ set_ids: setIds }),
+    }),
+
+  listAllPodcasts: () => request<PodcastSummary[]>("/api/podcasts"),
+
   listSets: () => request<StudySet[]>("/api/sets"),
 
   getSet: (setId: number) => request<StudySetDetail>(`/api/sets/${setId}`),
@@ -59,6 +104,11 @@ export const api = {
   deleteSet: (setId: number) =>
     request<{ deleted: boolean }>(`/api/sets/${setId}`, { method: "DELETE" }),
 
+  resetProgress: (setId: number) =>
+    request<{ reset: boolean; set_id: number }>(`/api/sets/${setId}/reset-progress`, {
+      method: "POST",
+    }),
+
   addCard: (
     setId: number,
     payload: { korean: string; english: string; romanization?: string; example?: string; note?: string }
@@ -67,6 +117,16 @@ export const api = {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(payload),
+    }),
+
+  bulkAddCards: (
+    setId: number,
+    cards: Array<{ korean: string; english: string; romanization?: string; example?: string }>
+  ) =>
+    request<{ set_id: number; added_cards: number }>(`/api/sets/${setId}/cards/bulk`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ cards }),
     }),
 
   updateCard: (cardId: number, payload: Partial<Card>) =>
@@ -85,6 +145,8 @@ export const api = {
       mode: "flashcard" | "learn" | "listening";
       correct?: boolean;
       mastery_status?: "new" | "learning" | "mastered";
+      familiarity?: number;
+      starred?: boolean;
     }
   ) =>
     request<Card>(`/api/cards/${cardId}/progress`, {
@@ -99,7 +161,10 @@ export const api = {
     raw_text: string;
     term_delimiter: string;
     custom_delimiter?: string;
+    card_delimiter?: string;
+    custom_card_delimiter?: string;
     swap_columns: boolean;
+    strip_numbering?: boolean;
   }) =>
     request<{ set_id: number; title: string; imported_cards: number }>("/api/sets/import/text", {
       method: "POST",
@@ -126,9 +191,16 @@ export const api = {
     example_field_idx: number | null;
     note_field_idx: number | null;
     import_audio: boolean;
+    deck_id?: string | null;
+    chunk_size?: number | null;
+    max_cards?: number | null;
+    folder_id?: number | null;
+    create_folder_name?: string | null;
   }) =>
     request<{
       set_id: number;
+      created_set_ids?: number[];
+      folder_id?: number | null;
       title: string;
       imported_cards: number;
       imported_audio_files: number;

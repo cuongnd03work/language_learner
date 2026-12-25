@@ -2,12 +2,91 @@
 @tailwind components;
 @tailwind utilities;
 
+/* ============================================================================
+ * Tier 2 Design Tokens — Semantic Shapes (edit here to restyle entire app!)
+ * Follow docs/DESIGN_SYSTEM.md:
+ *   Action/CTA, FilterChip, StatusPill, IconButton -> pill (9999px)
+ *   ModeTile, NavItem, Input, Card/Modal           -> rounded rect (8-16px)
+ * ============================================================================ */
+:root {
+  --radius-action: 9999px;
+  --radius-chip: 9999px;
+  --radius-tile: 12px;
+  --radius-nav: 8px;
+  --radius-input: 10px;
+  --radius-card: 16px;
+
+  /* Light Mode (Clean Quizlet Paper) */
+  --bg-canvas: #f6f7fb;
+  --bg-surface: #ffffff;
+  --bg-surface2: #edeff4;
+  --border-line: #d9dde8;
+  --text-ink: #282e3e;
+  --text-muted: #586380;
+  --accent-brand: #4255ff;
+  --accent-brand-hover: #3345eb;
+  --accent-brand-soft: rgba(66, 85, 255, 0.11);
+  --accent-brand-text: #3345eb;
+  --accent-brand-ink: #ffffff;
+  --accent-star: #eab308;
+  --accent-ok: #18a562;
+  --accent-ok-soft: rgba(24, 165, 98, 0.13);
+  --accent-bad: #e6543e;
+  --accent-bad-soft: rgba(230, 84, 62, 0.12);
+}
+
+/* Dark Mode Default: Quizlet Midnight Navy */
+.dark {
+  --bg-canvas: #0a092d;
+  --bg-surface: #2e3856;
+  --bg-surface2: #1a1d42;
+  --border-line: #3d4769;
+  --text-ink: #f6f7fb;
+  --text-muted: #a6b0d0;
+  --accent-brand: #4255ff;
+  --accent-brand-hover: #5c6cff;
+  --accent-brand-soft: rgba(66, 85, 255, 0.22);
+  --accent-brand-text: #a5b4fc;
+  --accent-brand-ink: #ffffff;
+  --accent-star: #ffcd1f;
+  --accent-ok: #23b26d;
+  --accent-ok-soft: rgba(35, 178, 109, 0.18);
+  --accent-bad: #ff725b;
+  --accent-bad-soft: rgba(255, 114, 91, 0.18);
+}
+
+/* Dark Preset 2: Knowt Obsidian */
+.dark.theme-obsidian {
+  --bg-canvas: #121212;
+  --bg-surface: #222326;
+  --bg-surface2: #18191b;
+  --border-line: #32343a;
+  --text-ink: #f4f4f5;
+  --text-muted: #a1a1aa;
+  --accent-brand: #5eead4;
+  --accent-brand-hover: #7ff0df;
+  --accent-brand-soft: rgba(94, 234, 212, 0.16);
+  --accent-brand-text: #5eead4;
+  --accent-brand-ink: #09090b;
+  --accent-star: #fbbf24;
+  --accent-ok: #34d399;
+  --accent-ok-soft: rgba(52, 211, 153, 0.16);
+  --accent-bad: #f87171;
+  --accent-bad-soft: rgba(248, 113, 113, 0.16);
+}
+
 @layer base {
   html,
   body {
-    background-color: #0e1014;
-    color: #f4f4f5;
+    background-color: var(--bg-canvas);
+    color: var(--text-ink);
     min-height: 100vh;
+    transition: background-color 0.15s ease, color 0.15s ease;
+  }
+
+  ::selection {
+    background-color: rgba(66, 85, 255, 0.35);
+    color: #fff;
   }
 }
 
@@ -26,6 +105,49 @@
 
 .rotate-y-180 {
   transform: rotateY(180deg);
+}
+
+@keyframes slideOutLeft {
+  from {
+    opacity: 1;
+    transform: translateX(0) rotate(0deg);
+  }
+  to {
+    opacity: 0;
+    transform: translateX(-48px) rotate(-2deg);
+  }
+}
+
+@keyframes slideOutRight {
+  from {
+    opacity: 1;
+    transform: translateX(0) rotate(0deg);
+  }
+  to {
+    opacity: 0;
+    transform: translateX(48px) rotate(2deg);
+  }
+}
+
+@keyframes cardEnter {
+  from {
+    opacity: 0;
+    transform: translateY(10px) scale(0.985);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+.anim-slide-left {
+  animation: slideOutLeft 0.18s ease forwards;
+}
+.anim-slide-right {
+  animation: slideOutRight 0.18s ease forwards;
+}
+.anim-card-enter {
+  animation: cardEnter 0.18s ease forwards;
 }
 
 @keyframes wave {
