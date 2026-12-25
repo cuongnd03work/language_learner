@@ -339,3 +339,73 @@ export interface GrammarLesson {
   created_at: string;
   updated_at: string;
 }
+
+export interface DictionaryExistingSet {
+  set_id: number;
+  set_title: string;
+  card_id: number;
+}
+
+export interface DictionaryProviderInfo {
+  name: string;
+  label: string;
+  ready: boolean;
+  entry_count: number;
+  db_file: string;
+}
+
+export interface DictionaryStatus {
+  configured_provider: string;
+  active_provider: string;
+  ready: boolean;
+  entry_count: number;
+  llm_fallback: boolean;
+  available_providers: DictionaryProviderInfo[];
+  inbox_count: number;
+  total_lookups: number;
+}
+
+export interface DictionaryEntryResult {
+  word: string;
+  pos: string;
+  definitions: string[];
+  romanization: string;
+  hanja: string;
+  level: string;
+  examples: { ko: string; en: string }[];
+  source: string;
+  matched_form: string;
+  existing_sets: DictionaryExistingSet[];
+  tracked_count: number;
+  tracked_status: string | null;
+}
+
+export interface DictionaryLookupRecord {
+  id: number;
+  word: string;
+  query_last: string;
+  pos: string;
+  definition_en: string;
+  definitions: string[];
+  romanization: string;
+  hanja: string;
+  level: string;
+  example_ko: string;
+  example_en: string;
+  source: string;
+  lookup_count: number;
+  status: "inbox" | "saved" | "ignored";
+  saved_set_id: number | null;
+  first_looked_up_at: string;
+  last_looked_up_at: string;
+  existing_sets: DictionaryExistingSet[];
+}
+
+export interface DictionaryLookupResponse {
+  query: string;
+  provider: string;
+  provider_ready: boolean;
+  results: DictionaryEntryResult[];
+  recorded_lookup: DictionaryLookupRecord | null;
+  fallback_used: boolean;
+}

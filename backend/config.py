@@ -40,6 +40,10 @@ class Settings(BaseSettings):
     llm_use_json_mode: bool = False
     podcast_proofread_pass: bool = True
 
+    # Dictionary (offline SQLite + optional LLM fallback)
+    dictionary_provider: str = "kaikki"
+    dictionary_llm_fallback: bool = True
+
     # Server / Storage
     backend_port: int = 8010
     data_dir: str = "./data"
@@ -83,6 +87,10 @@ class Settings(BaseSettings):
     def tmp_imports_dir(self) -> Path:
         return self.data_path / "tmp_imports"
 
+    @property
+    def dictionaries_dir(self) -> Path:
+        return self.data_path / "dictionaries"
+
     def ensure_dirs(self) -> None:
         for d in (
             self.data_path,
@@ -90,6 +98,7 @@ class Settings(BaseSettings):
             self.imported_audio_dir,
             self.podcasts_audio_dir,
             self.tmp_imports_dir,
+            self.dictionaries_dir,
         ):
             d.mkdir(parents=True, exist_ok=True)
 

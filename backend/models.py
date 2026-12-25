@@ -135,3 +135,30 @@ class GrammarLessonUpdate(BaseModel):
 class GrammarGenerateExercisesRequest(BaseModel):
     linked_set_id: Optional[int] = None
     mode: Literal["replace", "append"] = "replace"
+
+
+class DictionaryRecordRequest(BaseModel):
+    word: str = Field(..., min_length=1, max_length=100)
+    query: str = ""
+    pos: str = ""
+    definitions: list[str] = Field(default_factory=list)
+    romanization: str = ""
+    hanja: str = ""
+    level: str = ""
+    example_ko: str = ""
+    example_en: str = ""
+    source: str = ""
+
+
+class DictionaryLookupUpdate(BaseModel):
+    status: Optional[Literal["inbox", "saved", "ignored"]] = None
+    definition_en: Optional[str] = None
+
+
+class DictionaryExportSetRequest(BaseModel):
+    lookup_ids: list[int] = Field(..., min_length=1)
+    mode: Literal["new_set", "existing_set"] = "new_set"
+    set_title: Optional[str] = None
+    set_description: str = ""
+    target_set_id: Optional[int] = None
+    folder_id: Optional[int] = None

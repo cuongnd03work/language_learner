@@ -31,6 +31,7 @@ import type { Folder, SystemStatus } from "./types";
 import { formatBytes } from "./audioHelper";
 import { Button, IconButton } from "./components/ui";
 import ImportModal from "./components/ImportModal";
+import DictionaryWidget from "./components/DictionaryWidget";
 import HomePage from "./pages/HomePage";
 import LibraryPage from "./pages/LibraryPage";
 import FolderDetailPage from "./pages/FolderDetailPage";
@@ -389,59 +390,65 @@ function AppShell() {
           {/* Collapsible Left Sidebar */}
           {!isFocusMode && sidebarOpen && (
             <aside
-              className="sticky top-16 h-[calc(100vh-4rem)] w-60 shrink-0 overflow-y-auto px-3 pb-6 pt-2 hidden md:block"
+              className="sticky top-16 h-[calc(100vh-4rem)] w-64 shrink-0 hidden md:flex flex-col px-3 pb-3 pt-2"
               data-testid="sidebar"
             >
-              <nav className="space-y-1">
-                <NavLink to="/" end className={navItemCls}>
-                  <Home className="w-5 h-5" />
-                  Home
-                </NavLink>
-              </nav>
+              <div className="flex-1 min-h-0 overflow-y-auto pr-0.5 pb-3" data-testid="sidebar-nav-scroll">
+                <nav className="space-y-1">
+                  <NavLink to="/" end className={navItemCls}>
+                    <Home className="w-5 h-5" />
+                    Home
+                  </NavLink>
+                </nav>
 
-              <div className="my-4 border-t border-line/60" />
+                <div className="my-4 border-t border-line" />
 
-              <div className="space-y-1">
-                <div className="px-3 pb-1 text-xs font-semibold text-muted">
-                  Your library
+                <div className="space-y-1">
+                  <div className="px-3 pb-1 text-xs font-semibold text-muted">
+                    Your library
+                  </div>
+                  <NavLink to="/library/sets" className={navItemCls}>
+                    <Layers className="w-5 h-5" />
+                    Flashcards
+                  </NavLink>
+                  <NavLink to="/grammar" className={navItemCls}>
+                    <BookOpenText className="w-5 h-5" />
+                    Grammar
+                  </NavLink>
+                  <NavLink to="/library/folders" className={navItemCls}>
+                    <FolderIcon className="w-5 h-5" />
+                    Folders
+                  </NavLink>
+                  <NavLink to="/library/podcasts" className={navItemCls}>
+                    <Mic2 className="w-5 h-5" />
+                    Podcasts
+                  </NavLink>
                 </div>
-                <NavLink to="/library/sets" className={navItemCls}>
-                  <Layers className="w-5 h-5" />
-                  Flashcards
-                </NavLink>
-                <NavLink to="/grammar" className={navItemCls}>
-                  <BookOpenText className="w-5 h-5" />
-                  Grammar
-                </NavLink>
-                <NavLink to="/library/folders" className={navItemCls}>
-                  <FolderIcon className="w-5 h-5" />
-                  Folders
-                </NavLink>
-                <NavLink to="/library/podcasts" className={navItemCls}>
-                  <Mic2 className="w-5 h-5" />
-                  Podcasts
-                </NavLink>
+
+                <div className="my-4 border-t border-line" />
+
+                <div className="space-y-1" data-testid="sidebar-pinned">
+                  <div className="px-3 pb-1 text-xs font-semibold text-muted">
+                    Pinned
+                  </div>
+                  {pinnedFolders.map((f) => (
+                    <NavLink key={f.id} to={`/folders/${f.id}`} className={navItemCls}>
+                      <FolderIcon className="w-4 h-4 shrink-0" />
+                      <span className="truncate">{f.name}</span>
+                    </NavLink>
+                  ))}
+                  <button
+                    onClick={() => setShowNewFolder(true)}
+                    className="flex w-full items-center gap-3 rounded-nav px-3 py-2 text-sm font-medium text-muted hover:bg-surface2 hover:text-ink transition"
+                  >
+                    <Plus className="w-4 h-4" />
+                    New folder
+                  </button>
+                </div>
               </div>
 
-              <div className="my-4 border-t border-line/60" />
-
-              <div className="space-y-1" data-testid="sidebar-pinned">
-                <div className="px-3 pb-1 text-xs font-semibold text-muted">
-                  Pinned
-                </div>
-                {pinnedFolders.map((f) => (
-                  <NavLink key={f.id} to={`/folders/${f.id}`} className={navItemCls}>
-                    <FolderIcon className="w-4 h-4 shrink-0" />
-                    <span className="truncate">{f.name}</span>
-                  </NavLink>
-                ))}
-                <button
-                  onClick={() => setShowNewFolder(true)}
-                  className="flex w-full items-center gap-3 rounded-nav px-3 py-2 text-sm font-medium text-muted hover:bg-surface2 hover:text-ink transition"
-                >
-                  <Plus className="w-4 h-4" />
-                  New folder
-                </button>
+              <div className="shrink-0 pt-2.5 border-t border-line flex flex-col">
+                <DictionaryWidget onSetsChanged={bumpDataVersion} />
               </div>
             </aside>
           )}

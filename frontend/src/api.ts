@@ -1,6 +1,9 @@
 import type {
   ApkgPreview,
   Card,
+  DictionaryLookupRecord,
+  DictionaryLookupResponse,
+  DictionaryStatus,
   Folder,
   FolderDetail,
   GrammarExercises,
@@ -308,6 +311,76 @@ export const api = {
   clearGeneratedGrammarExercises: (lessonId: number) =>
     request<GrammarLesson>(`/api/grammar/${lessonId}/generated-exercises`, {
       method: "DELETE",
+    }),
+
+  getDictionaryStatus: () => request<DictionaryStatus>("/api/dictionary/status"),
+
+  lookupDictionary: (
+    q: string,
+    opts?: { record?: boolean; useLlmFallback?: boolean; limit?: number }
+  ) => {
+    const params = new URLSearchParams({ q });
+    if (opts?.record !== undefined) params.set("record", String(opts.record));
+    if (opts?.useLlmFallback !== undefined) {
+      params.set("use_llm_fallback", String(opts.useLlmFallback));
+    }
+    if (opts?.limit !== undefined) params.set("limit", String(opts.limit));
+    return request<DictionaryLookupResponse>(`/api/dictionary/lookup?${params.toString()}`);
+  },
+
+  recordDictionaryLookup: (payload: {
+    word: string;
+    query?: string;
+    pos?: string;
+    definitions?: string[];
+    romanization?: string;
+    hanja?: string;
+    level?: string;
+    example_ko?: string;
+    example_en?: string;
+    source?: string;
+  }) =>
+    request<DictionaryLookupRecord>("/api/dictionary/lookups/record", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+    }),
+
+  listDictionaryLookups: (
+    status: "inbox" | "saved" | "ignored" | "all" = "inbox",
+    sort: "frequent" | "recent" = "frequent"
+  ) =>
+    request<DictionaryLookupRecord[]>(
+      `/api/dictionary/lookups?status=${encodeURIComponent(status)}&sort=${encodeURIComponent(sort)}`
+    ),
+
+  updateDictionaryLookup: (
+    lookupId: number,
+    payload: { status?: "inbox" | "saved" | "ignored"; definition_en?: string }
+  ) =>
+    request<DictionaryLookupRecord>(`/api/dictionary/lookups/${lookupId}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+    }),
+
+  deleteDictionaryLookup: (lookupId: number) =>
+    request<{ deleted: boolean; id: number }>(`/api/dictionary/lookups/${lookupId}`, {
+      method: "DELETE",
+    }),
+
+  exportDictionaryToSet: (payload: {
+    lookup_ids: number[];
+    mode: "new_set" | "existing_set";
+    set_title?: string;
+    set_description?: string;
+    target_set_id?: number | null;
+    folder_id?: number | null;
+  }) =>
+    request<{ set_id: number; title: string; added_count: number }>("/api/dictionary/export-set", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
     }),
 };
 

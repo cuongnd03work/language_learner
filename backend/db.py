@@ -125,9 +125,32 @@ CREATE TABLE IF NOT EXISTS grammar_lessons (
     FOREIGN KEY (linked_set_id) REFERENCES study_sets(id) ON DELETE SET NULL
 );
 
+CREATE TABLE IF NOT EXISTS dictionary_lookups (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    word TEXT NOT NULL UNIQUE,
+    query_last TEXT NOT NULL DEFAULT '',
+    pos TEXT NOT NULL DEFAULT '',
+    definition_en TEXT NOT NULL DEFAULT '',
+    definitions_json TEXT NOT NULL DEFAULT '[]',
+    romanization TEXT NOT NULL DEFAULT '',
+    hanja TEXT NOT NULL DEFAULT '',
+    level TEXT NOT NULL DEFAULT '',
+    example_ko TEXT NOT NULL DEFAULT '',
+    example_en TEXT NOT NULL DEFAULT '',
+    source TEXT NOT NULL DEFAULT '',
+    lookup_count INTEGER NOT NULL DEFAULT 1,
+    status TEXT NOT NULL DEFAULT 'inbox',
+    saved_set_id INTEGER,
+    first_looked_up_at TEXT NOT NULL,
+    last_looked_up_at TEXT NOT NULL,
+    FOREIGN KEY (saved_set_id) REFERENCES study_sets(id) ON DELETE SET NULL
+);
+
 CREATE INDEX IF NOT EXISTS idx_cards_set_id ON cards(set_id);
 CREATE INDEX IF NOT EXISTS idx_podcasts_set_id ON podcasts(set_id);
 CREATE INDEX IF NOT EXISTS idx_grammar_chapter ON grammar_lessons(chapter);
+CREATE INDEX IF NOT EXISTS idx_dict_lookups_status ON dictionary_lookups(status);
+CREATE INDEX IF NOT EXISTS idx_dict_lookups_count ON dictionary_lookups(lookup_count DESC);
 """
 
 STARTER_DECK_CARDS = [
