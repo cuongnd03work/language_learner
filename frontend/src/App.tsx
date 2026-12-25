@@ -24,6 +24,7 @@ import {
   Upload,
   FolderPlus,
   BookOpen,
+  BookOpenText,
 } from "lucide-react";
 import { api } from "./api";
 import type { Folder, SystemStatus } from "./types";
@@ -38,6 +39,8 @@ import FlashcardPage from "./pages/FlashcardPage";
 import LearnPage from "./pages/LearnPage";
 import ListeningPage from "./pages/ListeningPage";
 import PodcastPage from "./pages/PodcastPage";
+import GrammarLibraryPage from "./pages/GrammarLibraryPage";
+import GrammarLessonPage from "./pages/GrammarLessonPage";
 
 export type ThemePreset = "midnight" | "obsidian" | "light";
 
@@ -290,6 +293,16 @@ function AppShell() {
                         <FolderPlus className="w-4 h-4 text-brand" />
                         Folder
                       </button>
+                      <button
+                        onClick={() => {
+                          setShowCreateMenu(false);
+                          navigate("/grammar?new=1");
+                        }}
+                        className="flex w-full items-center gap-3 rounded-nav px-3 py-2.5 text-sm font-semibold text-ink hover:bg-surface2 transition"
+                      >
+                        <BookOpenText className="w-4 h-4 text-brand" />
+                        Grammar lesson
+                      </button>
                     </div>
                   )}
                 </div>
@@ -396,6 +409,10 @@ function AppShell() {
                   <Layers className="w-5 h-5" />
                   Flashcards
                 </NavLink>
+                <NavLink to="/grammar" className={navItemCls}>
+                  <BookOpenText className="w-5 h-5" />
+                  Grammar
+                </NavLink>
                 <NavLink to="/library/folders" className={navItemCls}>
                   <FolderIcon className="w-5 h-5" />
                   Folders
@@ -449,6 +466,8 @@ function AppShell() {
               <Route path="/sets/:setId/learn" element={<LearnPage />} />
               <Route path="/sets/:setId/listening" element={<ListeningPage />} />
               <Route path="/sets/:setId/podcasts" element={<PodcastPage />} />
+              <Route path="/grammar" element={<GrammarLibraryPage />} />
+              <Route path="/grammar/:lessonId" element={<GrammarLessonPage />} />
             </Routes>
           </main>
         </div>

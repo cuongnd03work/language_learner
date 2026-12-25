@@ -109,8 +109,25 @@ CREATE TABLE IF NOT EXISTS podcasts (
     FOREIGN KEY (set_id) REFERENCES study_sets(id) ON DELETE CASCADE
 );
 
+CREATE TABLE IF NOT EXISTS grammar_lessons (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    title TEXT NOT NULL,
+    chapter TEXT NOT NULL DEFAULT '',
+    level TEXT NOT NULL DEFAULT 'TOPIK 1',
+    summary TEXT NOT NULL DEFAULT '',
+    guide_json TEXT NOT NULL DEFAULT '{}',
+    exercises_json TEXT NOT NULL DEFAULT '{}',
+    linked_set_id INTEGER,
+    mastered INTEGER NOT NULL DEFAULT 0,
+    completed_steps_json TEXT NOT NULL DEFAULT '[]',
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL,
+    FOREIGN KEY (linked_set_id) REFERENCES study_sets(id) ON DELETE SET NULL
+);
+
 CREATE INDEX IF NOT EXISTS idx_cards_set_id ON cards(set_id);
 CREATE INDEX IF NOT EXISTS idx_podcasts_set_id ON podcasts(set_id);
+CREATE INDEX IF NOT EXISTS idx_grammar_chapter ON grammar_lessons(chapter);
 """
 
 STARTER_DECK_CARDS = [
@@ -186,6 +203,36 @@ def init_db() -> None:
                 ],
             )
 
+        from services.grammar_seed import STARTER_GRAMMAR_LESSONS
+
+        existing_keys = {
+            (str(r[0]), str(r[1]))
+            for r in conn.execute("SELECT chapter, title FROM grammar_lessons").fetchall()
+        }
+        now = utc_now_iso()
+        for lesson in STARTER_GRAMMAR_LESSONS:
+            if (lesson["chapter"], lesson["title"]) in existing_keys:
+                continue
+            conn.execute(
+                """
+                INSERT INTO grammar_lessons (
+                    title, chapter, level, summary,
+                    guide_json, exercises_json, linked_set_id,
+                    mastered, completed_steps_json, created_at, updated_at
+                ) VALUES (?, ?, ?, ?, ?, ?, NULL, 0, '[]', ?, ?)
+                """,
+                (
+                    lesson["title"],
+                    lesson["chapter"],
+                    lesson["level"],
+                    lesson["summary"],
+                    json.dumps(lesson["guide"], ensure_ascii=False),
+                    json.dumps(lesson["exercises"], ensure_ascii=False),
+                    now,
+                    now,
+                ),
+            )
+
 
 def row_to_dict(row: sqlite3.Row) -> dict:
     d = dict(row)
@@ -209,4 +256,22 @@ def parse_podcast_row(row: sqlite3.Row) -> dict:
         d["check_in_questions"] = json.loads(d.pop("check_in_json", "[]"))
     except json.JSONDecodeError:
         d["check_in_questions"] = []
+    return d
+
+
+def parse_grammar_row(row: sqlite3.Row) -> dict:
+    d = dict(row)
+    d["mastered"] = bool(d.get("mastered"))
+    try:
+        d["guide"] = json.loads(d.pop("guide_json", "{}"))
+    except json.JSONDecodeError:
+        d["guide"] = {}
+    try:
+        d["exercises"] = json.loads(d.pop("exercises_json", "{}"))
+    except json.JSONDecodeError:
+        d["exercises"] = {}
+    try:
+        d["completed_steps"] = json.loads(d.pop("completed_steps_json", "[]"))
+    except json.JSONDecodeError:
+        d["completed_steps"] = []
     return d

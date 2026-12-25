@@ -108,3 +108,30 @@ class PodcastGenerateRequest(BaseModel):
     check_in_questions: bool = False
     card_ids: Optional[list[int]] = None
     topic_hint: str = ""
+
+
+class GrammarLessonCreate(BaseModel):
+    title: str = Field(..., min_length=1, max_length=200)
+    chapter: str = ""
+    level: str = "TOPIK 1"
+    summary: str = ""
+    guide: dict = Field(default_factory=dict)
+    exercises: dict = Field(default_factory=dict)
+    linked_set_id: Optional[int] = None
+
+
+class GrammarLessonUpdate(BaseModel):
+    title: Optional[str] = Field(None, min_length=1, max_length=200)
+    chapter: Optional[str] = None
+    level: Optional[str] = None
+    summary: Optional[str] = None
+    guide: Optional[dict] = None
+    exercises: Optional[dict] = None
+    linked_set_id: Optional[int] = None
+    completed_steps: Optional[list[str]] = None
+    mastered: Optional[bool] = None
+
+
+class GrammarGenerateExercisesRequest(BaseModel):
+    linked_set_id: Optional[int] = None
+    mode: Literal["replace", "append"] = "replace"

@@ -9,7 +9,7 @@ from fastapi.staticfiles import StaticFiles
 
 from config import PROJECT_ROOT, get_settings
 from db import init_db
-from routers import audio, folders, podcasts, sets, study, system
+from routers import audio, folders, grammar, podcasts, sets, study, system
 
 
 @asynccontextmanager
@@ -36,6 +36,7 @@ app.include_router(sets.router)
 app.include_router(study.router)
 app.include_router(audio.router)
 app.include_router(podcasts.router)
+app.include_router(grammar.router)
 
 
 @app.get("/media/{rel_path:path}")

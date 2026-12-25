@@ -173,3 +173,169 @@ export interface PodcastEpisode {
   llm_model: string;
   created_at: string;
 }
+
+export interface GrammarLeadLine {
+  speaker: string;
+  korean: string;
+  english: string;
+  highlight?: string;
+}
+
+export interface GrammarRuleRow {
+  pattern: string;
+  tag?: string;
+}
+
+export interface GrammarRuleGroup {
+  title: string;
+  rows: GrammarRuleRow[];
+}
+
+export interface GrammarExample {
+  korean: string;
+  equivalent?: string;
+  english: string;
+}
+
+export interface GrammarGuide {
+  lead_dialogue?: GrammarLeadLine[];
+  explanation?: string;
+  rule_groups?: GrammarRuleGroup[];
+  warnings?: string[];
+  examples?: GrammarExample[];
+}
+
+export interface GrammarConjugationRow {
+  base: string;
+  answers: string[];
+  hint?: string;
+}
+
+export type GrammarExerciseSource = "workbook" | "user" | "textbook" | "generated";
+
+export interface GrammarDialogueExample {
+  prompt_speaker: string;
+  prompt: string;
+  response_speaker: string;
+  response: string;
+}
+
+export interface GrammarConjugationTable {
+  id: string;
+  title: string;
+  columns: string[];
+  example_row?: { base: string; answers: string[] } | null;
+  rows: GrammarConjugationRow[];
+  source?: GrammarExerciseSource;
+}
+
+export interface GrammarDialogueItem {
+  id: string;
+  prompt_speaker: string;
+  prompt: string;
+  prompt_en?: string;
+  response_speaker: string;
+  prefix?: string;
+  between?: string[];
+  suffix?: string;
+  cue?: string;
+  scene_hint?: string;
+  image_url?: string;
+  answers: string[];
+  accepted?: string[];
+  accepted_per_blank?: string[][];
+  source?: GrammarExerciseSource;
+}
+
+export interface GrammarChoiceItem {
+  id: string;
+  sentence_before: string;
+  sentence_after: string;
+  scene_hint?: string;
+  image_url?: string;
+  translation?: string;
+  options: string[];
+  correct_index: number;
+  explanation?: string;
+  source?: GrammarExerciseSource;
+}
+
+export interface GrammarMatchPair {
+  id: string;
+  left: string;
+  right: string;
+  combined: string;
+  accepted?: string[];
+  prompt_speaker?: string;
+  prompt?: string;
+  prompt_en?: string;
+  response_speaker?: string;
+  source?: GrammarExerciseSource;
+}
+
+export interface GrammarMatchAndCombine {
+  title: string;
+  example_pair?: {
+    left: string;
+    right: string;
+    combined: string;
+    prompt_speaker?: string;
+    prompt?: string;
+    response_speaker?: string;
+  } | null;
+  pairs: GrammarMatchPair[];
+}
+
+export interface GrammarFillBlankItem {
+  id: string;
+  before: string;
+  after: string;
+  cue?: string;
+  scene_hint?: string;
+  image_url?: string;
+  answers: string[];
+  accepted?: string[];
+  translation?: string;
+  source?: GrammarExerciseSource;
+}
+
+export interface GrammarSentenceBuilderItem {
+  id: string;
+  cues: string[];
+  scene_hint?: string;
+  image_url?: string;
+  answer: string;
+  accepted?: string[];
+  translation?: string;
+  example_cues?: string[];
+  example_answer?: string;
+  source?: GrammarExerciseSource;
+}
+
+export interface GrammarExercises {
+  conjugation_tables?: GrammarConjugationTable[];
+  match_and_combine?: GrammarMatchAndCombine | null;
+  fill_word_bank?: string[];
+  fill_blanks?: GrammarFillBlankItem[];
+  sentence_builders?: GrammarSentenceBuilderItem[];
+  dialogue_word_bank?: string[];
+  dialogue_example?: GrammarDialogueExample | null;
+  dialogue_completions?: GrammarDialogueItem[];
+  contrastive_choices?: GrammarChoiceItem[];
+}
+
+export interface GrammarLesson {
+  id: number;
+  title: string;
+  chapter: string;
+  level: string;
+  summary: string;
+  guide: GrammarGuide;
+  exercises: GrammarExercises;
+  linked_set_id: number | null;
+  linked_set_title?: string | null;
+  mastered: boolean;
+  completed_steps: string[];
+  created_at: string;
+  updated_at: string;
+}

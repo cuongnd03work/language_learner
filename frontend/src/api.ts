@@ -3,6 +3,9 @@ import type {
   Card,
   Folder,
   FolderDetail,
+  GrammarExercises,
+  GrammarGuide,
+  GrammarLesson,
   PodcastEpisode,
   PodcastSummary,
   StudySet,
@@ -247,6 +250,65 @@ export const api = {
 
   deletePodcast: (podcastId: number) =>
     request<{ deleted: boolean }>(`/api/podcasts/${podcastId}`, { method: "DELETE" }),
+
+  listGrammar: () => request<GrammarLesson[]>("/api/grammar"),
+
+  getGrammar: (lessonId: number) => request<GrammarLesson>(`/api/grammar/${lessonId}`),
+
+  createGrammar: (payload: {
+    title: string;
+    chapter?: string;
+    level?: string;
+    summary?: string;
+    guide?: GrammarGuide;
+    exercises?: GrammarExercises;
+    linked_set_id?: number | null;
+  }) =>
+    request<GrammarLesson>("/api/grammar", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+    }),
+
+  updateGrammar: (
+    lessonId: number,
+    payload: {
+      title?: string;
+      chapter?: string;
+      level?: string;
+      summary?: string;
+      guide?: GrammarGuide;
+      exercises?: GrammarExercises;
+      linked_set_id?: number | null;
+      completed_steps?: string[];
+      mastered?: boolean;
+    }
+  ) =>
+    request<GrammarLesson>(`/api/grammar/${lessonId}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+    }),
+
+  deleteGrammar: (lessonId: number) =>
+    request<{ deleted: boolean; lesson_id: number }>(`/api/grammar/${lessonId}`, {
+      method: "DELETE",
+    }),
+
+  generateGrammarExercises: (
+    lessonId: number,
+    payload: { linked_set_id?: number | null; mode?: "replace" | "append" }
+  ) =>
+    request<GrammarLesson>(`/api/grammar/${lessonId}/generate-exercises`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+    }),
+
+  clearGeneratedGrammarExercises: (lessonId: number) =>
+    request<GrammarLesson>(`/api/grammar/${lessonId}/generated-exercises`, {
+      method: "DELETE",
+    }),
 };
 
 export function wordAudioUrl(opts: {

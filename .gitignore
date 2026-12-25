@@ -25,3 +25,4 @@ frontend/dist/
 tests/tmp_*
 test-results/
 *.apkg
+reference/
