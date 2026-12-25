@@ -2,10 +2,6 @@ import { useEffect, useMemo, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import {
   ArrowLeft,
-  Layers,
-  Brain,
-  Headphones,
-  Mic2,
   Volume2,
   Plus,
   Trash2,
@@ -20,10 +16,11 @@ import {
   ChevronLeft,
   ChevronRight,
   Maximize2,
-  ClipboardPaste,
+  Upload,
   Folder as FolderIcon,
   FolderPlus,
 } from "lucide-react";
+import { StudyIcon } from "../components/icons/StudyIcon";
 import { api } from "../api";
 import type { Card, StudySetDetail } from "../types";
 import { playWordAudio, prefetchWordAudio } from "../audioHelper";
@@ -68,15 +65,16 @@ export default function SetDetailPage() {
   const [query, setQuery] = useState("");
   const [filter, setFilter] = useState<FilterMode>("all");
 
-  // Bulk Paste modal
+  // Import flashcards modal
   const [showBulk, setShowBulk] = useState(false);
   const [bulkText, setBulkText] = useState("");
-  const [termDelim, setTermDelim] = useState<TermDelimiter>("auto");
-  const [customTermDelim, setCustomTermDelim] = useState("");
+  const [termDelim, setTermDelim] = useState<TermDelimiter>("tab");
+  const [customTermDelim, setCustomTermDelim] = useState("-");
   const [cardDelim, setCardDelim] = useState<CardDelimiter>("newline");
-  const [customCardDelim, setCustomCardDelim] = useState("");
+  const [customCardDelim, setCustomCardDelim] = useState("\\n\\n");
   const [swapCols, setSwapCols] = useState(false);
   const [stripNum, setStripNum] = useState(true);
+  const [showImportPreview, setShowImportPreview] = useState(false);
   const [bulkSaving, setBulkSaving] = useState(false);
 
   // Pre-generate audio
@@ -245,13 +243,16 @@ export default function SetDetailPage() {
     }
   }
 
-  async function handleBulkCommit() {
+  async function handleBulkCommit(replace = false) {
     if (bulkParsed.length === 0) return;
     setBulkSaving(true);
     try {
-      await api.bulkAddCards(id, bulkParsed);
+      await api.bulkAddCards(id, bulkParsed, replace);
       setShowBulk(false);
       setBulkText("");
+      setShowImportPreview(false);
+      setMiniIdx(0);
+      setMiniFlipped(false);
       await refresh();
     } finally {
       setBulkSaving(false);
@@ -349,7 +350,7 @@ export default function SetDetailPage() {
                 size="sm"
                 onClick={() => setShowFolderMenu((v) => !v)}
               >
-                <FolderPlus className="w-3.5 h-3.5 text-star" />
+                <StudyIcon name="folder" size={15} />
                 Folder
               </Button>
               {showFolderMenu && (
@@ -393,8 +394,8 @@ export default function SetDetailPage() {
               )}
             </div>
             <Button variant="secondary" size="sm" onClick={() => setShowBulk(true)}>
-              <ClipboardPaste className="w-3.5 h-3.5 text-brand-text" />
-              Bulk Paste
+              <Upload className="w-3.5 h-3.5 text-brand-text" />
+              Import
             </Button>
             <Button
               variant="secondary"
@@ -423,28 +424,28 @@ export default function SetDetailPage() {
       {/* Quizlet-style ModeTiles (rounded-tile 12px) */}
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
         <ModeTile
-          icon={<Layers className="w-4 h-4 text-brand-text" />}
+          icon={<StudyIcon name="flashcards" size={20} />}
           label="Flashcards"
           accent="brand"
           onClick={() => navigate(`/sets/${id}/flashcards`)}
           disabled={cards.length === 0}
         />
         <ModeTile
-          icon={<Brain className="w-4 h-4 text-brand-text" />}
+          icon={<StudyIcon name="learn" size={20} />}
           label="Learn"
           accent="brand"
           onClick={() => navigate(`/sets/${id}/learn`)}
           disabled={!canQuiz}
         />
         <ModeTile
-          icon={<Headphones className="w-4 h-4 text-ok" />}
+          icon={<StudyIcon name="listening" size={20} />}
           label="Listening Quiz"
           accent="ok"
           onClick={() => navigate(`/sets/${id}/listening`)}
           disabled={!canQuiz}
         />
         <ModeTile
-          icon={<Mic2 className="w-4 h-4 text-star" />}
+          icon={<StudyIcon name="podcast" size={20} />}
           label="Podcast Studio"
           accent="star"
           onClick={() => navigate(`/sets/${id}/podcasts`)}
@@ -775,64 +776,99 @@ export default function SetDetailPage() {
         </form>
       </div>
 
-      {/* Bulk Paste modal (append directly to this set) */}
+      {/* Import flashcards modal (Knowt-inspired minimal layout) */}
       {showBulk && (
         <div
           className="fixed inset-0 z-50 flex items-center justify-center bg-black/65 p-4 backdrop-blur-sm"
           role="dialog"
           aria-modal="true"
-          aria-label="Bulk paste cards"
+          aria-label="Import flashcards"
         >
-          <div className="w-full max-w-3xl rounded-2xl border border-line bg-surface shadow-card-dark overflow-hidden max-h-[92vh] flex flex-col">
-            <div className="flex items-start justify-between px-6 pt-5 pb-4 border-b border-line">
+          <div className="w-full max-w-xl rounded-2xl border border-line bg-surface p-6 shadow-card-dark space-y-5 max-h-[92vh] overflow-y-auto">
+            <div className="flex items-start justify-between gap-4">
               <div>
-                <h2 className="text-lg font-bold text-ink">
-                  Bulk paste into "{setData.title}"
-                </h2>
-                <p className="text-xs text-muted mt-0.5">
-                  Paste multiple word pairs to append them all at once.
+                <h2 className="text-lg font-bold text-ink">Import flashcards</h2>
+                <p className="text-sm text-muted mt-1 leading-snug">
+                  Paste rows from a doc or a spreadsheet, then pick how they split.
                 </p>
               </div>
               <button
                 onClick={() => setShowBulk(false)}
-                className="rounded-full p-2 text-muted hover:bg-surface2 hover:text-ink"
+                className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-line text-muted hover:bg-surface2 hover:text-ink transition"
+                aria-label="Close"
               >
-                <X className="w-5 h-5" />
+                <X className="w-4 h-4" />
               </button>
             </div>
-            <div className="px-6 py-5 overflow-y-auto flex-1">
-              <BulkPasteEditor
-                rawText={bulkText}
-                onRawTextChange={setBulkText}
-                termDelimiter={termDelim}
-                onTermDelimiterChange={setTermDelim}
-                customTermDelimiter={customTermDelim}
-                onCustomTermDelimiterChange={setCustomTermDelim}
-                cardDelimiter={cardDelim}
-                onCardDelimiterChange={setCardDelim}
-                customCardDelimiter={customCardDelim}
-                onCustomCardDelimiterChange={setCustomCardDelim}
-                swapColumns={swapCols}
-                onSwapColumnsChange={setSwapCols}
-                stripNumbering={stripNum}
-                onStripNumberingChange={setStripNum}
-              />
-            </div>
-            <div className="flex justify-end gap-2.5 px-6 py-4 border-t border-line">
-              <button
-                onClick={() => setShowBulk(false)}
-                className="rounded-xl border border-line px-5 py-2 text-sm font-medium text-muted hover:text-ink"
-              >
-                Cancel
-              </button>
-              <button
-                onClick={handleBulkCommit}
-                disabled={bulkSaving || bulkParsed.length === 0}
-                className="inline-flex items-center gap-2 rounded-xl bg-brand px-6 py-2 text-sm font-semibold text-white hover:bg-brand-hover disabled:opacity-40"
-              >
-                {bulkSaving && <Loader2 className="w-4 h-4 animate-spin" />}
-                Add {bulkParsed.length} card{bulkParsed.length === 1 ? "" : "s"}
-              </button>
+
+            <BulkPasteEditor
+              rawText={bulkText}
+              onRawTextChange={setBulkText}
+              termDelimiter={termDelim}
+              onTermDelimiterChange={setTermDelim}
+              customTermDelimiter={customTermDelim}
+              onCustomTermDelimiterChange={setCustomTermDelim}
+              cardDelimiter={cardDelim}
+              onCardDelimiterChange={setCardDelim}
+              customCardDelimiter={customCardDelim}
+              onCustomCardDelimiterChange={setCustomCardDelim}
+              swapColumns={swapCols}
+              onSwapColumnsChange={setSwapCols}
+              stripNumbering={stripNum}
+              onStripNumberingChange={setStripNum}
+              previewOpen={showImportPreview}
+              onPreviewOpenChange={setShowImportPreview}
+            />
+
+            <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
+              <div className="flex items-center gap-2.5 text-xs text-muted" data-testid="bulk-preview-count">
+                {!bulkText.trim() ? (
+                  <span>Nothing pasted yet</span>
+                ) : bulkParsed.length === 0 ? (
+                  <span>No cards matched — check separator</span>
+                ) : (
+                  <>
+                    <span className="font-medium text-ink">
+                      {bulkParsed.length} card{bulkParsed.length === 1 ? "" : "s"} ready
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => setShowImportPreview((v) => !v)}
+                      className="font-medium text-brand-text hover:underline"
+                    >
+                      {showImportPreview ? "Hide preview" : "Preview"}
+                    </button>
+                  </>
+                )}
+              </div>
+
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => handleBulkCommit(false)}
+                  disabled={bulkSaving || bulkParsed.length === 0}
+                  className={`inline-flex items-center gap-1.5 rounded-action px-4 py-2 text-xs font-semibold transition ${
+                    bulkParsed.length === 0 || bulkSaving
+                      ? "bg-surface2 text-muted cursor-not-allowed opacity-60"
+                      : "bg-brand text-brand-ink hover:bg-brand-hover"
+                  }`}
+                >
+                  {bulkSaving && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+                  Add to bottom
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handleBulkCommit(true)}
+                  disabled={bulkSaving || bulkParsed.length === 0}
+                  className={`inline-flex items-center gap-1.5 rounded-action px-4 py-2 text-xs font-semibold transition ${
+                    bulkParsed.length === 0 || bulkSaving
+                      ? "bg-surface2 text-muted cursor-not-allowed opacity-60"
+                      : "bg-surface2 border border-line text-ink hover:border-bad hover:text-bad"
+                  }`}
+                >
+                  Replace entire set
+                </button>
+              </div>
             </div>
           </div>
         </div>

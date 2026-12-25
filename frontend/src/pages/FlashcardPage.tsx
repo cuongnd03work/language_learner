@@ -16,9 +16,9 @@ import {
   Pause,
   Pencil,
   SlidersHorizontal,
-  Layers,
   Brain,
 } from "lucide-react";
+import { StudyIcon } from "../components/icons/StudyIcon";
 import { api } from "../api";
 import type { Card, StudySetDetail } from "../types";
 import { playWordAudio, prefetchWordAudio } from "../audioHelper";
@@ -315,7 +315,7 @@ export default function FlashcardPage() {
       {/* Distraction-free Quizlet study header */}
       <div className="flex items-center justify-between gap-4">
         <div className="flex items-center gap-2.5 text-sm font-bold text-ink">
-          <Layers className="w-5 h-5 text-brand" />
+          <StudyIcon name="flashcards" size={22} />
           <span>Flashcards</span>
         </div>
 

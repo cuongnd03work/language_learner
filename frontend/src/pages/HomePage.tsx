@@ -4,12 +4,10 @@ import {
   Layers,
   Folder as FolderIcon,
   Mic2,
-  Upload,
-  Plus,
-  FolderPlus,
   Loader2,
   ArrowRight,
 } from "lucide-react";
+import { StudyIcon } from "../components/icons/StudyIcon";
 import { api } from "../api";
 import type { Folder, PodcastSummary, StudySet } from "../types";
 import { formatMs } from "../audioHelper";
@@ -116,7 +114,9 @@ export default function HomePage() {
                       className="text-left rounded-tile border border-line bg-surface p-4 hover:border-brand transition space-y-3 shadow-card"
                     >
                       <div className="flex items-center justify-between gap-2">
-                        <Layers className="w-4 h-4 text-brand-text shrink-0" />
+                        <div className="flex h-8 w-8 items-center justify-center rounded-nav bg-surface2 shrink-0">
+                          <StudyIcon name="studySet" size={20} />
+                        </div>
                         <span className="rounded-chip bg-ok-soft px-2 py-0.5 text-[11px] font-bold text-ok tabular-nums">
                           {pct}%
                         </span>
@@ -145,7 +145,9 @@ export default function HomePage() {
                     onClick={() => navigate(`/folders/${f.id}`)}
                     className="text-left rounded-tile border border-line bg-surface p-4 hover:border-brand transition space-y-3 shadow-card"
                   >
-                    <FolderIcon className="w-4 h-4 text-star" />
+                    <div className="flex h-8 w-8 items-center justify-center rounded-nav bg-surface2">
+                      <StudyIcon name="folder" size={20} />
+                    </div>
                     <div>
                       <div className="font-bold text-sm text-ink line-clamp-1">{f.name}</div>
                       <div className="text-xs text-muted mt-0.5 tabular-nums">
@@ -169,7 +171,9 @@ export default function HomePage() {
                   className="text-left rounded-tile border border-line bg-surface p-4 hover:border-brand transition space-y-3 shadow-card"
                 >
                   <div className="flex items-center justify-between">
-                    <Mic2 className="w-4 h-4 text-brand-text" />
+                    <div className="flex h-8 w-8 items-center justify-center rounded-nav bg-surface2">
+                      <StudyIcon name="podcast" size={20} />
+                    </div>
                     <span className="text-[11px] font-mono text-muted tabular-nums">
                       {formatMs(ep.duration_ms)}
                     </span>
@@ -195,7 +199,9 @@ export default function HomePage() {
             onClick={openNewSet}
             className="text-left rounded-tile border border-line bg-surface p-5 hover:border-brand transition space-y-2 shadow-card"
           >
-            <Plus className="w-5 h-5 text-brand-text" />
+            <div className="flex h-9 w-9 items-center justify-center rounded-nav bg-surface2">
+              <StudyIcon name="createSet" size={22} />
+            </div>
             <div className="font-bold text-sm text-ink">Create flashcard set</div>
             <div className="text-xs text-muted">Build a custom Korean vocabulary deck manually.</div>
           </button>
@@ -203,7 +209,9 @@ export default function HomePage() {
             onClick={openImport}
             className="text-left rounded-tile border border-line bg-surface p-5 hover:border-brand transition space-y-2 shadow-card"
           >
-            <Upload className="w-5 h-5 text-brand-text" />
+            <div className="flex h-9 w-9 items-center justify-center rounded-nav bg-surface2">
+              <StudyIcon name="importDeck" size={22} />
+            </div>
             <div className="font-bold text-sm text-ink">Import Anki (.apkg) / Paste</div>
             <div className="text-xs text-muted">Split large Anki decks straight into a folder.</div>
           </button>
@@ -211,7 +219,9 @@ export default function HomePage() {
             onClick={openNewFolder}
             className="text-left rounded-tile border border-line bg-surface p-5 hover:border-brand transition space-y-2 shadow-card"
           >
-            <FolderPlus className="w-5 h-5 text-star" />
+            <div className="flex h-9 w-9 items-center justify-center rounded-nav bg-surface2">
+              <StudyIcon name="folder" size={22} />
+            </div>
             <div className="font-bold text-sm text-ink">Organize with a folder</div>
             <div className="text-xs text-muted">Group related sets and pin them to your sidebar.</div>
           </button>

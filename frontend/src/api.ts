@@ -121,13 +121,17 @@ export const api = {
 
   bulkAddCards: (
     setId: number,
-    cards: Array<{ korean: string; english: string; romanization?: string; example?: string }>
+    cards: Array<{ korean: string; english: string; romanization?: string; example?: string }>,
+    replace = false
   ) =>
-    request<{ set_id: number; added_cards: number }>(`/api/sets/${setId}/cards/bulk`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ cards }),
-    }),
+    request<{ set_id: number; added_cards: number; replaced?: boolean }>(
+      `/api/sets/${setId}/cards/bulk`,
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ cards, replace }),
+      }
+    ),
 
   updateCard: (cardId: number, payload: Partial<Card>) =>
     request<Card>(`/api/cards/${cardId}`, {

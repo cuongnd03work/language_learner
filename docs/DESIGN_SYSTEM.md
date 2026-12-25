@@ -18,6 +18,9 @@ Tài liệu quy chuẩn giao diện và trải nghiệm người dùng cho **Kor
 - ❌ Đường gạch ngang cứng cắt đôi top bar và nội dung khi không cần thiết.
 - ❌ Lạm dụng badge trang trí thừa (`NEW ✨`, `STARTER`, icon đặt trong ô vuông màu sặc sỡ trên mọi card).
 - ❌ Trộn lẫn `rounded-full` và `rounded-xl` cho cùng một loại nút trên cùng một hàng.
+- ❌ Dùng icon ngôi sao lấp lánh (`Sparkles`) cho tiêu đề/nhãn chức năng hay câu hỏi.
+- ❌ Xếp nhiều hộp tag metadata có viền liền nhau (*tag soup*) — gom thành 1 dòng chữ ngăn bằng dấu `·`.
+- ❌ Dùng `<input type="range">` mặc định của trình duyệt cho trình phát audio — dùng thanh tua custom mảnh đồng bộ design token.
 
 ---
 

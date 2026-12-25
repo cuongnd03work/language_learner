@@ -1,16 +1,15 @@
 import { useEffect, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import {
-  Headphones,
   Volume2,
   Turtle,
   CheckCircle2,
   XCircle,
   RotateCcw,
   Loader2,
-  Trophy,
   X,
 } from "lucide-react";
+import { StudyIcon } from "../components/icons/StudyIcon";
 import { api } from "../api";
 import type { Card, StudySetDetail } from "../types";
 import { playWordAudio, prefetchWordAudio } from "../audioHelper";
@@ -164,7 +163,7 @@ export default function ListeningPage() {
       {/* Focus Header */}
       <div className="flex items-center justify-between gap-4">
         <div className="flex items-center gap-2.5 text-sm font-bold text-ink">
-          <Headphones className="w-5 h-5 text-ok" />
+          <StudyIcon name="listening" size={22} />
           <span>Listening Quiz</span>
           <span className="text-muted font-medium">
             · {completed} / {totalInitial}
@@ -185,8 +184,8 @@ export default function ListeningPage() {
 
       {!current ? (
         <div className="rounded-2xl border border-line bg-surface p-10 text-center space-y-5 shadow-card-dark">
-          <div className="w-16 h-16 rounded-2xl bg-ok-soft text-ok flex items-center justify-center mx-auto">
-            <Trophy className="w-8 h-8" />
+          <div className="w-16 h-16 rounded-2xl bg-ok-soft flex items-center justify-center mx-auto">
+            <StudyIcon name="trophy" size={36} />
           </div>
           <div>
             <h2 className="text-2xl font-bold text-ink">Listening Session Complete!</h2>

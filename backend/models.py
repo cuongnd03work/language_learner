@@ -40,6 +40,7 @@ class CardCreate(BaseModel):
 
 class BulkCardsRequest(BaseModel):
     cards: list[CardCreate] = Field(..., min_length=1)
+    replace: bool = False
 
 
 class CardUpdate(BaseModel):

@@ -253,6 +253,8 @@ def add_cards_bulk(set_id: int, payload: BulkCardsRequest) -> dict:
     with db_session() as conn:
         if not conn.execute("SELECT id FROM study_sets WHERE id = ?", (set_id,)).fetchone():
             raise HTTPException(status_code=404, detail="Study set not found.")
+        if payload.replace:
+            conn.execute("DELETE FROM cards WHERE set_id = ?", (set_id,))
         conn.executemany(
             """
             INSERT INTO cards (set_id, korean, english, romanization, example, note, created_at)
@@ -261,7 +263,7 @@ def add_cards_bulk(set_id: int, payload: BulkCardsRequest) -> dict:
             valid,
         )
         conn.execute("UPDATE study_sets SET updated_at = ? WHERE id = ?", (now, set_id))
-    return {"set_id": set_id, "added_cards": len(valid)}
+    return {"set_id": set_id, "added_cards": len(valid), "replaced": payload.replace}
 
 
 @router.patch("/cards/{card_id}")
@@ -317,6 +319,10 @@ def delete_card(card_id: int) -> dict:
     return {"deleted": True, "card_id": card_id}
 
 
+def _unescape_delimiter(raw: str) -> str:
+    return raw.replace("\\n", "\n").replace("\\t", "\t")
+
+
 def _split_cards(raw_text: str, card_delimiter: str, custom_card_delimiter: str) -> list[str]:
     cd = card_delimiter.lower()
     if cd == "semicolon":
@@ -324,7 +330,10 @@ def _split_cards(raw_text: str, card_delimiter: str, custom_card_delimiter: str)
     if cd == "blankline":
         return [chunk.strip() for chunk in re.split(r"\r?\n\s*\r?\n", raw_text) if chunk.strip()]
     if cd == "custom" and custom_card_delimiter:
-        return [chunk.strip() for chunk in raw_text.split(custom_card_delimiter) if chunk.strip()]
+        unescaped = _unescape_delimiter(custom_card_delimiter)
+        if unescaped == "\n\n":
+            return [chunk.strip() for chunk in re.split(r"\r?\n\s*\r?\n", raw_text) if chunk.strip()]
+        return [chunk.strip() for chunk in raw_text.split(unescaped) if chunk.strip()]
     return [line.strip() for line in raw_text.splitlines() if line.strip()]
 
 
@@ -339,7 +348,10 @@ def _resolve_term_delimiter(line: str, choice: str, custom: str) -> str | None:
     if c == "colon":
         return ":"
     if c == "custom" and custom:
-        return custom
+        unescaped = _unescape_delimiter(custom)
+        if unescaped == "-":
+            return " - " if " - " in line else "-"
+        return unescaped
     # auto
     for candidate in ("\t", " - ", " – ", " — ", ": ", ":", ","):
         if candidate in line:

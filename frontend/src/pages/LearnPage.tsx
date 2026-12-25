@@ -1,7 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import {
-  Brain,
   Volume2,
   CheckCircle2,
   XCircle,
@@ -11,9 +10,9 @@ import {
   X,
   Star,
   Headphones,
-  Trophy,
   ArrowRight,
 } from "lucide-react";
+import { StudyIcon } from "../components/icons/StudyIcon";
 import { api } from "../api";
 import type { Card, StudySetDetail } from "../types";
 import { playWordAudio, prefetchWordAudio } from "../audioHelper";
@@ -57,7 +56,10 @@ function buildOptions(target: Card, pool: Card[]): Card[] {
   return [...shuffled, target].sort(() => Math.random() - 0.5);
 }
 
-function chooseKindAndDir(card: Card, opts: LearnOptions): { kind: QuestionKind; answerInKorean: boolean } {
+function chooseKindAndDir(
+  familiarity: number,
+  opts: LearnOptions
+): { kind: QuestionKind; answerInKorean: boolean } {
   const enabled: QuestionKind[] = [];
   if (opts.enableMc) enabled.push("mc");
   if (opts.enableWritten) enabled.push("written");
@@ -65,14 +67,24 @@ function chooseKindAndDir(card: Card, opts: LearnOptions): { kind: QuestionKind;
   if (enabled.length === 0) enabled.push("mc");
 
   let kind: QuestionKind;
-  if (card.familiarity >= 1 && enabled.includes("written")) {
-    kind = "written";
-  } else if (enabled.includes("listening") && Math.random() < 0.35) {
-    kind = "listening";
-  } else if (enabled.includes("mc")) {
-    kind = "mc";
+  if (familiarity >= 1) {
+    if (opts.enableWritten) {
+      kind = "written";
+    } else if (opts.enableListening && Math.random() < 0.5) {
+      kind = "listening";
+    } else {
+      kind = enabled[0];
+    }
   } else {
-    kind = enabled[0];
+    if (opts.enableMc && opts.enableListening) {
+      kind = Math.random() < 0.35 ? "listening" : "mc";
+    } else if (opts.enableMc) {
+      kind = "mc";
+    } else if (opts.enableListening) {
+      kind = "listening";
+    } else {
+      kind = "written";
+    }
   }
 
   let answerInKorean = opts.answerDir === "korean";
@@ -82,6 +94,18 @@ function chooseKindAndDir(card: Card, opts: LearnOptions): { kind: QuestionKind;
   if (kind === "listening") answerInKorean = false;
   return { kind, answerInKorean };
 }
+
+function computeNextFamiliarity(
+  card: Card,
+  isCorrect: boolean,
+  questionKind: QuestionKind
+): number {
+  if (!isCorrect) return 0;
+  if (questionKind === "written") return 2;
+  return Math.min(2, card.familiarity + 1);
+}
+
+const MAX_VISIBLE_SEGMENTS = 6;
 
 export default function LearnPage() {
   const { setId } = useParams();
@@ -93,7 +117,8 @@ export default function LearnPage() {
   const [options, setOptions] = useState<LearnOptions>(DEFAULT_OPTIONS);
   const [showOptions, setShowOptions] = useState(false);
 
-  const [roundNumber, setRoundNumber] = useState(1);
+  const [activeRoundIdx, setActiveRoundIdx] = useState(0);
+  const [roundCardIds, setRoundCardIds] = useState<number[]>([]);
   const [queue, setQueue] = useState<LearnQuestion[]>([]);
   const [roundStudied, setRoundStudied] = useState<Card[]>([]);
   const [phase, setPhase] = useState<"question" | "checkpoint" | "complete">("question");
@@ -107,6 +132,7 @@ export default function LearnPage() {
     status: "idle" | "correct" | "wrong" | "overridden";
     closeMatch?: boolean;
     gaveUp?: boolean;
+    nextFamiliarity?: number;
   }>({ status: "idle" });
   const [loading, setLoading] = useState(true);
 
@@ -127,20 +153,52 @@ export default function LearnPage() {
     return { total: studyPool.length, mastered, familiar, remaining };
   }, [studyPool]);
 
-  function startRound(sourceCards: Card[], opts: LearnOptions, nextRoundNum: number) {
+  const totalRounds = Math.max(1, Math.ceil(studyPool.length / options.roundSize));
+  const currentRoundDisplay = Math.min(totalRounds, activeRoundIdx + 1);
+
+  const cardById = useMemo(() => {
+    const map = new Map<number, Card>();
+    for (const c of cards) map.set(c.id, c);
+    return map;
+  }, [cards]);
+
+  const roundCards = useMemo(
+    () => roundCardIds.map((cid) => cardById.get(cid)).filter((c): c is Card => Boolean(c)),
+    [roundCardIds, cardById]
+  );
+
+  const roundMasteredCount = useMemo(
+    () => roundCards.filter((c) => c.familiarity >= 2).length,
+    [roundCards]
+  );
+
+  const hasMoreUnmastered = useMemo(
+    () => studyPool.some((c) => c.familiarity < 2),
+    [studyPool]
+  );
+
+  function startRound(sourceCards: Card[], opts: LearnOptions) {
     const pool = opts.starredOnly ? sourceCards.filter((c) => c.starred) : sourceCards;
+    const totalR = Math.max(1, Math.ceil(pool.length / opts.roundSize));
     const unmastered = pool.filter((c) => c.familiarity < 2);
     if (unmastered.length === 0) {
+      setActiveRoundIdx(totalR);
+      setRoundCardIds([]);
       setQueue([]);
       setPhase("complete");
       return;
     }
 
-    // Prioritize unseen/familiar cards up to roundSize
-    const prioritized = [...unmastered].sort((a, b) => a.familiarity - b.familiarity || Math.random() - 0.5);
+    const masteredBefore = pool.length - unmastered.length;
+    const computedRoundIdx = Math.min(totalR - 1, Math.floor(masteredBefore / opts.roundSize));
+
+    // Prioritize familiar (1) cards FIRST so resuming a partially finished round finishes them immediately
+    const prioritized = [...unmastered].sort(
+      (a, b) => b.familiarity - a.familiarity || Math.random() - 0.5
+    );
     const slice = prioritized.slice(0, opts.roundSize);
     const items: LearnQuestion[] = slice.map((card) => {
-      const { kind, answerInKorean } = chooseKindAndDir(card, opts);
+      const { kind, answerInKorean } = chooseKindAndDir(card.familiarity, opts);
       return {
         card,
         kind,
@@ -149,7 +207,8 @@ export default function LearnPage() {
       };
     });
 
-    setRoundNumber(nextRoundNum);
+    setActiveRoundIdx(computedRoundIdx);
+    setRoundCardIds(slice.map((c) => c.id));
     setQueue(items);
     setRoundStudied([]);
     setSelectedId(null);
@@ -168,7 +227,7 @@ export default function LearnPage() {
         setSetData(data);
         setCards(data.cards);
         if (data.cards.length >= 2) {
-          startRound(data.cards, DEFAULT_OPTIONS, 1);
+          startRound(data.cards, DEFAULT_OPTIONS);
         } else {
           setPhase("complete");
         }
@@ -190,13 +249,13 @@ export default function LearnPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [current?.card.id, current?.kind, phase]);
 
-  async function applyOutcome(card: Card, isCorrect: boolean, isOverride = false) {
-    let nextFamiliarity: number;
-    if (isCorrect) {
-      nextFamiliarity = Math.min(2, card.familiarity + 1);
-    } else {
-      nextFamiliarity = 0;
-    }
+  async function applyOutcome(
+    card: Card,
+    isCorrect: boolean,
+    questionKind: QuestionKind,
+    isOverride = false
+  ) {
+    const nextFamiliarity = computeNextFamiliarity(card, isCorrect, questionKind);
 
     const updated = await api.updateProgress(card.id, {
       mode: "learn",
@@ -216,8 +275,10 @@ export default function LearnPage() {
     });
 
     if (isOverride) {
-      setFeedback({ status: "overridden" });
+      setFeedback({ status: "overridden", nextFamiliarity: updated.familiarity });
       setNeedsRetype(false);
+    } else {
+      setFeedback((prev) => ({ ...prev, nextFamiliarity: updated.familiarity }));
     }
     return updated;
   }
@@ -226,12 +287,13 @@ export default function LearnPage() {
     if (!current || feedback.status !== "idle") return;
     setSelectedId(opt.id);
     const ok = opt.id === current.card.id;
-    setFeedback({ status: ok ? "correct" : "wrong" });
+    const nextFam = computeNextFamiliarity(current.card, ok, current.kind);
+    setFeedback({ status: ok ? "correct" : "wrong", nextFamiliarity: nextFam });
     setNeedsRetype(!ok && options.retypeMissed);
     if (ok && options.autoPlayAudio && current.kind !== "listening") {
       playWordAudio({ text: current.card.korean, cardId: current.card.id });
     }
-    await applyOutcome(current.card, ok);
+    await applyOutcome(current.card, ok, current.kind);
   }
 
   async function handleWrittenSubmit(e: React.FormEvent) {
@@ -239,19 +301,24 @@ export default function LearnPage() {
     if (!current || feedback.status !== "idle" || !typedAnswer.trim()) return;
     const expected = current.answerInKorean ? current.card.korean : current.card.english;
     const graded = gradeAnswer(typedAnswer, expected, current.answerInKorean);
-    setFeedback({ status: graded.correct ? "correct" : "wrong", closeMatch: graded.closeMatch });
+    const nextFam = computeNextFamiliarity(current.card, graded.correct, current.kind);
+    setFeedback({
+      status: graded.correct ? "correct" : "wrong",
+      closeMatch: graded.closeMatch,
+      nextFamiliarity: nextFam,
+    });
     setNeedsRetype(!graded.correct && options.retypeMissed);
     if (graded.correct && options.autoPlayAudio && current.kind !== "listening") {
       playWordAudio({ text: current.card.korean, cardId: current.card.id });
     }
-    await applyOutcome(current.card, graded.correct);
+    await applyOutcome(current.card, graded.correct, current.kind);
   }
 
   async function handleDontKnow() {
     if (!current || feedback.status !== "idle") return;
-    setFeedback({ status: "wrong", gaveUp: true });
+    setFeedback({ status: "wrong", gaveUp: true, nextFamiliarity: 0 });
     setNeedsRetype(options.retypeMissed);
-    await applyOutcome(current.card, false);
+    await applyOutcome(current.card, false, current.kind);
   }
 
   async function handleOverrideRight() {
@@ -259,19 +326,34 @@ export default function LearnPage() {
     if (options.autoPlayAudio && current.kind !== "listening") {
       playWordAudio({ text: current.card.korean, cardId: current.card.id });
     }
-    await applyOutcome(current.card, true, true);
+    await applyOutcome(current.card, true, current.kind, true);
   }
 
   function advance() {
     if (!current) return;
     const rest = queue.slice(1);
+    const pool = studyPool.length >= 2 ? studyPool : cards;
+    const nextFam =
+      feedback.nextFamiliarity ?? (feedback.status === "wrong" ? 0 : 2);
+
     if (feedback.status === "wrong") {
-      // Re-queue missed card into this round as MC so it's reinforced immediately
-      const pool = studyPool.length >= 2 ? studyPool : cards;
-      rest.push({
+      // Spaced reinforcement inside the active round
+      const { kind, answerInKorean } = chooseKindAndDir(0, options);
+      const insertAt = Math.min(rest.length, 2);
+      rest.splice(insertAt, 0, {
         card: { ...current.card, familiarity: 0 },
-        kind: "mc",
-        answerInKorean: current.answerInKorean,
+        kind,
+        answerInKorean,
+        options: buildOptions(current.card, pool),
+      });
+    } else if (nextFam < 2) {
+      // Correct in MC/Listening -> Familiar (1): interleave Written inside THIS same round
+      const { kind, answerInKorean } = chooseKindAndDir(nextFam, options);
+      const insertAt = Math.min(rest.length, 3);
+      rest.splice(insertAt, 0, {
+        card: { ...current.card, familiarity: nextFam },
+        kind,
+        answerInKorean,
         options: buildOptions(current.card, pool),
       });
     }
@@ -297,7 +379,7 @@ export default function LearnPage() {
     setSetData(refreshed);
     setCards(refreshed.cards);
     setShowOptions(false);
-    startRound(refreshed.cards, options, 1);
+    startRound(refreshed.cards, options);
   }
 
   async function toggleStar(card: Card) {
@@ -312,7 +394,7 @@ export default function LearnPage() {
       if (showOptions || e.isComposing) return;
       if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return;
       if (phase === "checkpoint" && e.key === "Enter") {
-        startRound(cards, options, roundNumber + 1);
+        startRound(cards, options);
       } else if (phase === "question" && current && feedback.status === "idle" && current.kind !== "written") {
         if (["1", "2", "3", "4"].includes(e.key)) {
           const opt = current.options[Number(e.key) - 1];
@@ -350,23 +432,33 @@ export default function LearnPage() {
     !needsRetype ||
     gradeAnswer(retypeInput, expectedText, current?.answerInKorean || false).correct;
 
-  const masteredPct = stats.total > 0 ? (stats.mastered / stats.total) * 100 : 0;
-  const familiarPct = stats.total > 0 ? (stats.familiar / stats.total) * 100 : 0;
+  const windowStart =
+    totalRounds <= MAX_VISIBLE_SEGMENTS
+      ? 0
+      : Math.max(0, Math.min(activeRoundIdx - 1, totalRounds - MAX_VISIBLE_SEGMENTS));
+  const visibleRoundIndices = Array.from(
+    { length: Math.min(totalRounds, MAX_VISIBLE_SEGMENTS) },
+    (_, i) => windowStart + i
+  );
+  const hasRightOverflow = windowStart + MAX_VISIBLE_SEGMENTS < totalRounds;
+  const allMasteredBadge = stats.total > 0 && stats.mastered >= stats.total;
 
   return (
     <div className="max-w-3xl mx-auto space-y-5">
       {/* Focus Header */}
       <div className="flex items-center justify-between gap-4">
         <div className="flex items-center gap-2.5 text-sm font-bold text-ink">
-          <Brain className="w-5 h-5 text-brand" />
+          <StudyIcon name="learn" size={22} />
           <span>Learn</span>
-          <span className="text-muted font-medium">· Round {roundNumber}</span>
+          <span className="text-muted font-medium">
+            · Round {currentRoundDisplay} / {totalRounds}
+          </span>
         </div>
 
         <div className="flex items-center gap-2">
           <button
             onClick={() => setShowOptions(true)}
-            className="inline-flex items-center gap-1.5 rounded-lg border border-line bg-surface px-3 py-1.5 text-xs font-semibold text-ink hover:border-brand transition"
+            className="inline-flex items-center gap-1.5 rounded-action border border-line bg-surface px-3.5 py-1.5 text-xs font-semibold text-ink hover:border-brand transition"
             data-testid="learn-options-btn"
           >
             <SlidersHorizontal className="w-3.5 h-3.5" />
@@ -374,7 +466,7 @@ export default function LearnPage() {
           </button>
           <button
             onClick={() => navigate(`/sets/${id}`)}
-            className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-line bg-surface text-muted hover:text-ink transition"
+            className="inline-flex h-8 w-8 items-center justify-center rounded-full border border-line bg-surface text-muted hover:text-ink transition"
             aria-label="Exit Learn mode"
           >
             <X className="w-4 h-4" />
@@ -382,16 +474,77 @@ export default function LearnPage() {
         </div>
       </div>
 
-      {/* 3-segment mastery progress bar (Quizlet / Quenti style) */}
-      <div className="space-y-1.5">
-        <div className="h-2 w-full rounded-full bg-surface2 overflow-hidden flex">
-          <div className="h-full bg-ok transition-all duration-300" style={{ width: `${masteredPct}%` }} />
-          <div className="h-full bg-brand transition-all duration-300" style={{ width: `${familiarPct}%` }} />
+      {/* Quizlet-style segmented round progress bar */}
+      <div className="space-y-2" data-testid="learn-progress-bar">
+        <div className="flex items-center gap-2.5">
+          <span
+            className="flex h-8 min-w-8 items-center justify-center rounded-full bg-ok px-2 text-xs font-bold tabular-nums text-white shrink-0"
+            data-testid="learn-mastered-badge"
+          >
+            {stats.mastered}
+          </span>
+
+          <div
+            className="flex flex-1 items-center gap-2 min-w-0"
+            style={
+              hasRightOverflow
+                ? {
+                    WebkitMaskImage: "linear-gradient(to right, black 78%, transparent 100%)",
+                    maskImage: "linear-gradient(to right, black 78%, transparent 100%)",
+                  }
+                : undefined
+            }
+          >
+            {visibleRoundIndices.map((segIdx) => {
+              let fillPct = 0;
+              if (phase === "complete" || segIdx < activeRoundIdx) {
+                fillPct = 100;
+              } else if (segIdx === activeRoundIdx) {
+                fillPct =
+                  roundCards.length > 0
+                    ? Math.round(
+                        (roundCards.reduce((s, c) => s + Math.min(2, c.familiarity), 0) /
+                          (roundCards.length * 2)) *
+                          100
+                      )
+                    : 0;
+              }
+              return (
+                <div
+                  key={segIdx}
+                  data-testid="learn-round-segment"
+                  className="h-2.5 flex-1 rounded-full bg-surface2 border border-line/50 overflow-hidden"
+                >
+                  <div
+                    className="h-full rounded-full bg-ok transition-all duration-300"
+                    style={{ width: `${fillPct}%` }}
+                  />
+                </div>
+              );
+            })}
+          </div>
+
+          <span
+            className={`flex h-8 min-w-8 items-center justify-center rounded-full px-2 text-xs font-bold tabular-nums shrink-0 ${
+              allMasteredBadge
+                ? "bg-ok text-white"
+                : "bg-surface2 border border-line text-ink"
+            }`}
+            data-testid="learn-total-badge"
+          >
+            {stats.total}
+          </span>
         </div>
-        <div className="flex items-center justify-between text-[11px] font-semibold text-muted">
-          <span className="text-ok">Mastered: {stats.mastered}</span>
-          <span className="text-brand">Familiar: {stats.familiar}</span>
-          <span>Remaining: {stats.remaining}</span>
+
+        <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] font-medium text-muted">
+          <span>
+            {phase === "complete"
+              ? "All rounds complete"
+              : `Round ${currentRoundDisplay} of ${totalRounds} · ${roundMasteredCount}/${roundCardIds.length} mastered this round`}
+          </span>
+          <span>
+            Mastered: {stats.mastered} · Familiar: {stats.familiar} · Remaining: {stats.remaining}
+          </span>
         </div>
       </div>
 
@@ -517,9 +670,9 @@ export default function LearnPage() {
               <button
                 onClick={() => {
                   setShowOptions(false);
-                  startRound(cards, options, 1);
+                  startRound(cards, options);
                 }}
-                className="rounded-xl bg-brand px-6 py-2 text-sm font-semibold text-white hover:bg-brand-hover"
+                className="rounded-action bg-brand px-6 py-2 text-sm font-semibold text-brand-ink hover:bg-brand-hover"
               >
                 Apply & Restart Round
               </button>
@@ -537,17 +690,19 @@ export default function LearnPage() {
           <div className="flex flex-wrap items-center justify-between gap-4">
             <div>
               <h2 className="text-2xl font-bold text-ink">
-                Round {roundNumber} complete!
+                Round {currentRoundDisplay} complete!
               </h2>
               <p className="text-sm text-muted mt-1">
                 {stats.mastered} of {stats.total} terms mastered overall
               </p>
             </div>
             <button
-              onClick={() => startRound(cards, options, roundNumber + 1)}
-              className="inline-flex items-center gap-2 rounded-xl bg-brand px-6 py-2.5 text-sm font-semibold text-white hover:bg-brand-hover"
+              onClick={() => startRound(cards, options)}
+              className="inline-flex items-center gap-2 rounded-action bg-brand px-6 py-2.5 text-sm font-semibold text-brand-ink hover:bg-brand-hover"
             >
-              Continue to Round {roundNumber + 1}
+              {hasMoreUnmastered
+                ? `Continue to Round ${currentRoundDisplay + 1}`
+                : "Finish & View Summary"}
               <ArrowRight className="w-4 h-4" />
             </button>
           </div>
@@ -591,26 +746,26 @@ export default function LearnPage() {
       {/* Phase: Complete */}
       {phase === "complete" && (
         <div className="rounded-2xl border border-line bg-surface p-10 text-center space-y-5 shadow-card-dark">
-          <div className="w-16 h-16 rounded-2xl bg-ok-soft text-ok flex items-center justify-center mx-auto">
-            <Trophy className="w-8 h-8" />
+          <div className="w-16 h-16 rounded-2xl bg-ok-soft flex items-center justify-center mx-auto">
+            <StudyIcon name="trophy" size={36} />
           </div>
           <div>
             <h2 className="text-2xl font-bold text-ink">Every term is mastered!</h2>
             <p className="text-sm text-muted mt-1">
-              You completed all {stats.total} cards in {roundNumber} round{roundNumber === 1 ? "" : "s"}.
+              You mastered all {stats.total} cards across {totalRounds} round{totalRounds === 1 ? "" : "s"}.
             </p>
           </div>
           <div className="flex flex-wrap justify-center gap-3">
             <button
               onClick={handleResetAll}
-              className="inline-flex items-center gap-2 rounded-xl bg-brand px-6 py-2.5 text-sm font-semibold text-white hover:bg-brand-hover"
+              className="inline-flex items-center gap-2 rounded-action bg-brand px-6 py-2.5 text-sm font-semibold text-brand-ink hover:bg-brand-hover"
             >
               <RotateCcw className="w-4 h-4" />
               Practice Again
             </button>
             <button
               onClick={() => navigate(`/sets/${id}`)}
-              className="rounded-xl border border-line px-6 py-2.5 text-sm font-semibold text-ink hover:bg-surface2"
+              className="rounded-action border border-line px-6 py-2.5 text-sm font-semibold text-ink hover:bg-surface2"
             >
               Back to Set
             </button>
@@ -706,7 +861,7 @@ export default function LearnPage() {
                   <button
                     type="submit"
                     disabled={!typedAnswer.trim()}
-                    className="rounded-xl bg-brand px-6 py-2.5 text-sm font-semibold text-white hover:bg-brand-hover disabled:opacity-40"
+                    className="rounded-action bg-brand px-6 py-2.5 text-sm font-semibold text-brand-ink hover:bg-brand-hover disabled:opacity-40"
                   >
                     Answer
                   </button>
@@ -849,7 +1004,7 @@ export default function LearnPage() {
                 <button
                   onClick={advance}
                   disabled={!retypeMatches && feedback.status === "wrong"}
-                  className="rounded-xl bg-brand px-6 py-2.5 text-sm font-semibold text-white hover:bg-brand-hover disabled:opacity-40 transition"
+                  className="rounded-action bg-brand px-6 py-2.5 text-sm font-semibold text-brand-ink hover:bg-brand-hover disabled:opacity-40 transition"
                 >
                   Continue
                 </button>

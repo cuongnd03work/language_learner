@@ -1,9 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import {
-  Layers,
   Folder as FolderIcon,
-  Mic2,
   Search,
   Pin,
   Trash2,
@@ -11,6 +9,7 @@ import {
   FolderPlus,
   MoreHorizontal,
 } from "lucide-react";
+import { StudyIcon } from "../components/icons/StudyIcon";
 import { api } from "../api";
 import type { Folder, PodcastSummary, StudySet } from "../types";
 import { formatMs } from "../audioHelper";
@@ -148,9 +147,9 @@ export default function LibraryPage({ defaultTab }: LibraryPageProps) {
         <div className="flex flex-wrap items-center justify-between gap-4 rounded-card border border-line bg-surface2 px-5 py-4">
           <div className="flex items-center gap-3 text-sm font-semibold text-ink">
             {tab === "sets" ? (
-              <Layers className="w-5 h-5 text-brand-text" />
+              <StudyIcon name="studySet" size={22} />
             ) : (
-              <FolderIcon className="w-5 h-5 text-star" />
+              <StudyIcon name="folder" size={22} />
             )}
             <span>
               {tab === "sets" ? "Create a new flashcard set" : "Create a new folder to group sets"}
@@ -203,8 +202,8 @@ export default function LibraryPage({ defaultTab }: LibraryPageProps) {
                 className="relative flex items-center justify-between gap-4 rounded-tile border border-transparent bg-surface2/60 px-4 py-3.5 cursor-pointer hover:bg-surface hover:border-line transition"
               >
                 <div className="flex items-center gap-3.5 min-w-0">
-                  <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-nav bg-surface text-brand-text border border-line">
-                    <Layers className="w-4 h-4" />
+                  <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-nav bg-surface border border-line">
+                    <StudyIcon name="studySet" size={22} />
                   </div>
                   <div className="min-w-0">
                     <div className="font-bold text-sm text-ink truncate">{s.title}</div>
@@ -305,8 +304,8 @@ export default function LibraryPage({ defaultTab }: LibraryPageProps) {
                 className="flex items-center justify-between gap-4 rounded-tile border border-transparent bg-surface2/60 px-4 py-3.5 cursor-pointer hover:bg-surface hover:border-line transition"
               >
                 <div className="flex items-center gap-3.5 min-w-0">
-                  <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-nav bg-surface text-star border border-line">
-                    <FolderIcon className="w-4 h-4" />
+                  <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-nav bg-surface border border-line">
+                    <StudyIcon name="folder" size={22} />
                   </div>
                   <div className="min-w-0">
                     <div className="font-bold text-sm text-ink truncate">{f.name}</div>
@@ -350,8 +349,8 @@ export default function LibraryPage({ defaultTab }: LibraryPageProps) {
               className="flex items-center justify-between gap-4 rounded-tile border border-transparent bg-surface2/60 px-4 py-3.5 cursor-pointer hover:bg-surface hover:border-line transition"
             >
               <div className="flex items-center gap-3.5 min-w-0">
-                <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-nav bg-surface text-brand-text border border-line">
-                  <Mic2 className="w-4 h-4" />
+                <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-nav bg-surface border border-line">
+                  <StudyIcon name="podcast" size={22} />
                 </div>
                 <div className="min-w-0">
                   <div className="font-bold text-sm text-ink truncate">{ep.title}</div>

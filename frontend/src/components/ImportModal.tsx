@@ -86,14 +86,14 @@ export default function ImportModal({ onClose, onImported }: ImportModalProps) {
     setFolderChoice("none");
   }
 
-  // Text / Bulk Paste state
+  // Text / Paste state
   const [textTitle, setTextTitle] = useState("");
   const [textDesc, setTextDesc] = useState("");
   const [rawText, setRawText] = useState("");
-  const [termDelimiter, setTermDelimiter] = useState<TermDelimiter>("auto");
-  const [customTermDelimiter, setCustomTermDelimiter] = useState("");
+  const [termDelimiter, setTermDelimiter] = useState<TermDelimiter>("tab");
+  const [customTermDelimiter, setCustomTermDelimiter] = useState("-");
   const [cardDelimiter, setCardDelimiter] = useState<CardDelimiter>("newline");
-  const [customCardDelimiter, setCustomCardDelimiter] = useState("");
+  const [customCardDelimiter, setCustomCardDelimiter] = useState("\\n\\n");
   const [swapColumns, setSwapColumns] = useState(false);
   const [stripNumbering, setStripNumbering] = useState(true);
 
@@ -312,6 +312,7 @@ export default function ImportModal({ onClose, onImported }: ImportModalProps) {
                 onSwapColumnsChange={setSwapColumns}
                 stripNumbering={stripNumbering}
                 onStripNumberingChange={setStripNumbering}
+                showInlineStatus
               />
             </div>
           )}

@@ -1,5 +1,5 @@
-import { useMemo } from "react";
-import { ArrowLeftRight, Sparkles } from "lucide-react";
+import { useMemo, useState } from "react";
+import { ArrowLeftRight } from "lucide-react";
 import {
   parseBulkText,
   type CardDelimiter,
@@ -22,24 +22,48 @@ interface BulkPasteEditorProps {
   onSwapColumnsChange: (val: boolean) => void;
   stripNumbering: boolean;
   onStripNumberingChange: (val: boolean) => void;
+  showInlineStatus?: boolean;
+  previewOpen?: boolean;
+  onPreviewOpenChange?: (open: boolean) => void;
   onParsedChange?: (cards: ParsedCard[]) => void;
 }
 
-const TERM_OPTS: Array<{ id: TermDelimiter; label: string }> = [
-  { id: "auto", label: "Auto" },
-  { id: "tab", label: "Tab" },
-  { id: "comma", label: "Comma" },
-  { id: "dash", label: "Dash" },
-  { id: "colon", label: "Colon" },
-  { id: "custom", label: "Custom" },
-];
+function RadioDot({ active }: { active: boolean }) {
+  return (
+    <span
+      className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-full border-2 transition ${
+        active ? "border-brand" : "border-line group-hover:border-muted"
+      }`}
+    >
+      {active && <span className="h-2.5 w-2.5 rounded-full bg-brand" />}
+    </span>
+  );
+}
 
-const CARD_OPTS: Array<{ id: CardDelimiter; label: string }> = [
-  { id: "newline", label: "New line" },
-  { id: "semicolon", label: "Semicolon" },
-  { id: "blankline", label: "Blank line" },
-  { id: "custom", label: "Custom" },
-];
+function buildPlaceholder(
+  termDelimiter: TermDelimiter,
+  customTermDelimiter: string,
+  cardDelimiter: CardDelimiter,
+  customCardDelimiter: string
+): string {
+  const sepLabel =
+    termDelimiter === "comma"
+      ? ", "
+      : termDelimiter === "custom"
+      ? customTermDelimiter === "-"
+        ? " - "
+        : customTermDelimiter || " - "
+      : "\t";
+
+  if (cardDelimiter === "semicolon") {
+    return `Paste your cards here, separated by ;\nTerm${sepLabel}Definition; Term${sepLabel}Definition`;
+  }
+  if (cardDelimiter === "custom" && customCardDelimiter) {
+    const cardDisplay = customCardDelimiter === "\\n\\n" ? "\n\n" : ` ${customCardDelimiter} `;
+    return `Paste your cards here\nTerm${sepLabel}Definition${cardDisplay}Term${sepLabel}Definition`;
+  }
+  return `Paste your cards here, one per line\nTerm${sepLabel}Definition`;
+}
 
 export default function BulkPasteEditor({
   rawText,
@@ -55,8 +79,14 @@ export default function BulkPasteEditor({
   swapColumns,
   onSwapColumnsChange,
   stripNumbering,
-  onStripNumberingChange,
+  showInlineStatus = false,
+  previewOpen,
+  onPreviewOpenChange,
 }: BulkPasteEditorProps) {
+  const [internalPreviewOpen, setInternalPreviewOpen] = useState(false);
+  const isPreviewOpen = previewOpen ?? internalPreviewOpen;
+  const setPreviewOpen = onPreviewOpenChange ?? setInternalPreviewOpen;
+
   const parsed = useMemo(
     () =>
       parseBulkText(rawText, {
@@ -78,145 +108,217 @@ export default function BulkPasteEditor({
     ]
   );
 
+  const placeholder = useMemo(
+    () =>
+      buildPlaceholder(
+        termDelimiter,
+        customTermDelimiter,
+        cardDelimiter,
+        customCardDelimiter
+      ),
+    [termDelimiter, customTermDelimiter, cardDelimiter, customCardDelimiter]
+  );
+
+  const hasRomanization = parsed.some((c) => Boolean(c.romanization));
+
   return (
     <div className="space-y-4">
+      {/* Two-column minimal radio selectors */}
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-6">
+        {/* Left: Between term and definition */}
+        <div className="space-y-2.5">
+          <div className="text-xs font-semibold text-ink">
+            Between term and definition
+          </div>
+          <div className="space-y-2.5">
+            <button
+              type="button"
+              onClick={() => onTermDelimiterChange("tab")}
+              className="group flex items-center gap-3 text-sm text-ink"
+              role="radio"
+              aria-checked={termDelimiter === "tab"}
+            >
+              <RadioDot active={termDelimiter === "tab"} />
+              <span>Tab</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => onTermDelimiterChange("comma")}
+              className="group flex items-center gap-3 text-sm text-ink"
+              role="radio"
+              aria-checked={termDelimiter === "comma"}
+            >
+              <RadioDot active={termDelimiter === "comma"} />
+              <span>Comma</span>
+            </button>
+
+            <div className="flex items-center gap-3">
+              <button
+                type="button"
+                onClick={() => onTermDelimiterChange("custom")}
+                className="group flex items-center"
+                role="radio"
+                aria-checked={termDelimiter === "custom"}
+                aria-label="Custom term delimiter"
+              >
+                <RadioDot active={termDelimiter === "custom"} />
+              </button>
+              <input
+                value={customTermDelimiter}
+                onFocus={() => onTermDelimiterChange("custom")}
+                onChange={(e) => {
+                  onTermDelimiterChange("custom");
+                  onCustomTermDelimiterChange(e.target.value);
+                }}
+                placeholder="-"
+                aria-label="Custom term separator value"
+                className={`w-28 rounded-full bg-surface2 border px-3.5 py-1 text-xs text-ink placeholder:text-muted focus:border-brand focus:outline-none transition ${
+                  termDelimiter === "custom" ? "border-brand" : "border-transparent"
+                }`}
+              />
+            </div>
+          </div>
+        </div>
+
+        {/* Right: Between cards */}
+        <div className="space-y-2.5">
+          <div className="text-xs font-semibold text-ink">Between cards</div>
+          <div className="space-y-2.5">
+            <button
+              type="button"
+              onClick={() => onCardDelimiterChange("newline")}
+              className="group flex items-center gap-3 text-sm text-ink"
+              role="radio"
+              aria-checked={cardDelimiter === "newline"}
+            >
+              <RadioDot active={cardDelimiter === "newline"} />
+              <span>New line</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => onCardDelimiterChange("semicolon")}
+              className="group flex items-center gap-3 text-sm text-ink"
+              role="radio"
+              aria-checked={cardDelimiter === "semicolon"}
+            >
+              <RadioDot active={cardDelimiter === "semicolon"} />
+              <span>Semicolon</span>
+            </button>
+
+            <div className="flex items-center gap-3">
+              <button
+                type="button"
+                onClick={() => onCardDelimiterChange("custom")}
+                className="group flex items-center"
+                role="radio"
+                aria-checked={cardDelimiter === "custom"}
+                aria-label="Custom card delimiter"
+              >
+                <RadioDot active={cardDelimiter === "custom"} />
+              </button>
+              <input
+                value={customCardDelimiter}
+                onFocus={() => onCardDelimiterChange("custom")}
+                onChange={(e) => {
+                  onCardDelimiterChange("custom");
+                  onCustomCardDelimiterChange(e.target.value);
+                }}
+                placeholder="\\n\\n"
+                aria-label="Custom card separator value"
+                className={`w-28 rounded-full bg-surface2 border px-3.5 py-1 text-xs text-ink placeholder:text-muted focus:border-brand focus:outline-none transition ${
+                  cardDelimiter === "custom" ? "border-brand" : "border-transparent"
+                }`}
+              />
+            </div>
+          </div>
+        </div>
+      </div>
+
+      {/* Textarea */}
       <textarea
-        rows={6}
+        rows={7}
         value={rawText}
         onChange={(e) => onRawTextChange(e.target.value)}
-        placeholder={
-          "Paste directly from Quizlet, Excel, Notion, or Docs:\n\n1. 비가 오다 - To rain\n2. 눈이 오다 - To snow\n우산\tUmbrella\n감기: Cold / flu"
-        }
-        className="w-full rounded-xl border border-line bg-canvas p-3.5 text-sm text-ink placeholder:text-muted/70 font-mono focus:border-brand focus:outline-none"
+        placeholder={placeholder}
+        className="w-full rounded-xl border border-line bg-canvas px-4 py-3.5 text-sm text-ink placeholder:text-muted focus:border-brand focus:outline-none resize-none leading-relaxed"
         data-testid="bulk-paste-input"
       />
 
-      {/* Delimiter controls (Quizlet-style two-column selector) */}
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-4 rounded-xl border border-line bg-surface2 p-3.5">
-        <div className="space-y-1.5">
-          <div className="text-[11px] font-semibold uppercase tracking-wide text-muted">
-            Between term and definition
-          </div>
-          <div className="flex flex-wrap gap-1.5">
-            {TERM_OPTS.map((opt) => (
+      {/* Optional inline status line (used inside ImportModal Paste/CSV tab) */}
+      {showInlineStatus && (
+        <div
+          className="flex items-center justify-between gap-3 text-xs text-muted"
+          data-testid="bulk-preview-count"
+        >
+          {!rawText.trim() ? (
+            <span>Nothing pasted yet</span>
+          ) : parsed.length === 0 ? (
+            <span>No cards matched — check separator</span>
+          ) : (
+            <div className="flex items-center gap-2.5">
+              <span className="font-medium text-ink">
+                {parsed.length} card{parsed.length === 1 ? "" : "s"} ready
+              </span>
               <button
-                key={opt.id}
                 type="button"
-                onClick={() => onTermDelimiterChange(opt.id)}
-                className={`rounded-md px-2.5 py-1 text-xs font-medium border transition ${
-                  termDelimiter === opt.id
-                    ? "bg-brand text-white border-brand"
-                    : "bg-surface text-muted border-line hover:text-ink"
-                }`}
+                onClick={() => setPreviewOpen(!isPreviewOpen)}
+                className="font-medium text-brand-text hover:underline"
               >
-                {opt.label}
+                {isPreviewOpen ? "Hide preview" : "Preview"}
               </button>
-            ))}
-            {termDelimiter === "custom" && (
-              <input
-                value={customTermDelimiter}
-                onChange={(e) => onCustomTermDelimiterChange(e.target.value)}
-                placeholder="|"
-                className="w-12 rounded-md border border-line bg-canvas px-2 py-0.5 text-xs text-ink"
-              />
-            )}
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* On-demand collapsible preview table */}
+      {isPreviewOpen && parsed.length > 0 && (
+        <div className="rounded-xl border border-line bg-canvas overflow-hidden">
+          <div className="flex items-center justify-between px-3.5 py-2 bg-surface2 border-b border-line">
+            <span className="text-[11px] font-semibold text-muted">
+              Preview ({parsed.length})
+            </span>
+            <button
+              type="button"
+              onClick={() => onSwapColumnsChange(!swapColumns)}
+              className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[11px] font-medium transition ${
+                swapColumns
+                  ? "bg-brand-soft text-brand-text"
+                  : "text-muted hover:text-ink"
+              }`}
+            >
+              <ArrowLeftRight className="w-3 h-3" />
+              Swap KR ↔ EN
+            </button>
           </div>
-        </div>
-
-        <div className="space-y-1.5">
-          <div className="text-[11px] font-semibold uppercase tracking-wide text-muted">
-            Between cards
-          </div>
-          <div className="flex flex-wrap gap-1.5">
-            {CARD_OPTS.map((opt) => (
-              <button
-                key={opt.id}
-                type="button"
-                onClick={() => onCardDelimiterChange(opt.id)}
-                className={`rounded-md px-2.5 py-1 text-xs font-medium border transition ${
-                  cardDelimiter === opt.id
-                    ? "bg-brand text-white border-brand"
-                    : "bg-surface text-muted border-line hover:text-ink"
-                }`}
-              >
-                {opt.label}
-              </button>
-            ))}
-            {cardDelimiter === "custom" && (
-              <input
-                value={customCardDelimiter}
-                onChange={(e) => onCustomCardDelimiterChange(e.target.value)}
-                placeholder="//"
-                className="w-12 rounded-md border border-line bg-canvas px-2 py-0.5 text-xs text-ink"
-              />
-            )}
-          </div>
-        </div>
-      </div>
-
-      {/* Helper toggles */}
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex flex-wrap items-center gap-4 text-xs text-muted">
-          <label className="inline-flex items-center gap-2 cursor-pointer hover:text-ink">
-            <input
-              type="checkbox"
-              checked={stripNumbering}
-              onChange={(e) => onStripNumberingChange(e.target.checked)}
-              className="accent-brand rounded"
-            />
-            <span>Auto-strip numbering (1. / -)</span>
-          </label>
-          <button
-            type="button"
-            onClick={() => onSwapColumnsChange(!swapColumns)}
-            className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1 text-xs font-medium transition ${
-              swapColumns
-                ? "border-brand bg-brand-soft text-brand"
-                : "border-line bg-surface text-muted hover:text-ink"
-            }`}
-          >
-            <ArrowLeftRight className="w-3.5 h-3.5" />
-            Swap KR ↔ EN
-          </button>
-        </div>
-
-        <div className="inline-flex items-center gap-1.5 text-xs font-semibold text-ink" data-testid="bulk-preview-count">
-          <Sparkles className="w-3.5 h-3.5 text-brand" />
-          Preview · {parsed.length} card{parsed.length === 1 ? "" : "s"}
-        </div>
-      </div>
-
-      {/* Live Preview Table */}
-      {parsed.length > 0 ? (
-        <div className="max-h-52 overflow-y-auto rounded-xl border border-line bg-canvas">
-          <table className="w-full text-xs text-left">
-            <thead className="sticky top-0 bg-surface2 text-muted border-b border-line">
-              <tr>
-                <th className="px-3 py-2 font-semibold w-10">#</th>
-                <th className="px-3 py-2 font-semibold">Korean</th>
-                <th className="px-3 py-2 font-semibold">English</th>
-                {parsed.some((c) => c.romanization) && (
-                  <th className="px-3 py-2 font-semibold">Romanization</th>
-                )}
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-line">
-              {parsed.map((card, i) => (
-                <tr key={i} className="hover:bg-surface2/50">
-                  <td className="px-3 py-2 text-muted font-mono">{i + 1}</td>
-                  <td className="px-3 py-2 font-semibold text-ink">{card.korean}</td>
-                  <td className="px-3 py-2 text-ink/90">{card.english}</td>
-                  {parsed.some((c) => c.romanization) && (
-                    <td className="px-3 py-2 text-muted">{card.romanization || "—"}</td>
+          <div className="max-h-48 overflow-y-auto">
+            <table className="w-full text-xs text-left">
+              <thead className="sticky top-0 bg-surface2 text-muted border-b border-line">
+                <tr>
+                  <th className="px-3 py-1.5 font-semibold w-9">#</th>
+                  <th className="px-3 py-1.5 font-semibold">Term</th>
+                  <th className="px-3 py-1.5 font-semibold">Definition</th>
+                  {hasRomanization && (
+                    <th className="px-3 py-1.5 font-semibold">Romanization</th>
                   )}
                 </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      ) : (
-        <div className="rounded-xl border border-dashed border-line px-4 py-5 text-center text-xs text-muted">
-          Start pasting word pairs above to see your cards split in real time.
+              </thead>
+              <tbody className="divide-y divide-line">
+                {parsed.map((card, i) => (
+                  <tr key={i} className="hover:bg-surface2">
+                    <td className="px-3 py-1.5 text-muted font-mono">{i + 1}</td>
+                    <td className="px-3 py-1.5 font-semibold text-ink">{card.korean}</td>
+                    <td className="px-3 py-1.5 text-ink/90">{card.english}</td>
+                    {hasRomanization && (
+                      <td className="px-3 py-1.5 text-muted">{card.romanization || "—"}</td>
+                    )}
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
         </div>
       )}
     </div>

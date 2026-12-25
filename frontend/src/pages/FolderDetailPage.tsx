@@ -1,8 +1,6 @@
 import { useEffect, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import {
-  Folder as FolderIcon,
-  Layers,
   Pin,
   Plus,
   Trash2,
@@ -13,6 +11,7 @@ import {
   FolderMinus,
   Search,
 } from "lucide-react";
+import { StudyIcon } from "../components/icons/StudyIcon";
 import { api } from "../api";
 import type { FolderDetail, StudySet } from "../types";
 import { Button, IconButton } from "../components/ui";
@@ -131,7 +130,7 @@ export default function FolderDetailPage() {
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div className="space-y-1.5">
           <div className="flex items-center gap-3">
-            <FolderIcon className="w-7 h-7 text-star shrink-0" />
+            <StudyIcon name="folder" size={30} />
             {editingName ? (
               <div className="flex items-center gap-2">
                 <input
@@ -186,7 +185,7 @@ export default function FolderDetailPage() {
 
       {folder.sets.length === 0 ? (
         <div className="rounded-card border-2 border-dashed border-line bg-surface2/50 p-12 text-center space-y-4">
-          <FolderIcon className="w-10 h-10 text-muted mx-auto" />
+          <StudyIcon name="folder" size={40} className="mx-auto" />
           <div>
             <h2 className="text-lg font-bold text-ink">This folder is empty</h2>
             <p className="text-sm text-muted mt-1">
@@ -209,8 +208,8 @@ export default function FolderDetailPage() {
                 className="flex items-center justify-between gap-4 rounded-tile border border-transparent bg-surface2/60 px-4 py-3.5 cursor-pointer hover:bg-surface hover:border-line transition"
               >
                 <div className="flex items-center gap-3.5 min-w-0">
-                  <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-nav bg-surface text-brand-text border border-line">
-                    <Layers className="w-4 h-4" />
+                  <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-nav bg-surface border border-line">
+                    <StudyIcon name="studySet" size={22} />
                   </div>
                   <div className="min-w-0">
                     <div className="font-bold text-sm text-ink truncate">{s.title}</div>

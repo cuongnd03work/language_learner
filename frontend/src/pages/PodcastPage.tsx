@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { useNavigate, useParams, useSearchParams } from "react-router-dom";
-import { ArrowLeft, Mic2, Plus, Trash2, Loader2 } from "lucide-react";
+import { ArrowLeft, Plus, Trash2, Loader2 } from "lucide-react";
+import { StudyIcon } from "../components/icons/StudyIcon";
 import { api } from "../api";
 import type { PodcastEpisode, StudySetDetail } from "../types";
 import GeneratePodcastModal from "../components/GeneratePodcastModal";
@@ -66,14 +67,14 @@ export default function PodcastPage() {
             {setData?.title || "Back"}
           </button>
           <h1 className="text-2xl font-bold text-ink flex items-center gap-2.5">
-            <Mic2 className="w-6 h-6 text-brand" />
+            <StudyIcon name="podcast" size={26} />
             Podcast Studio
           </h1>
         </div>
 
         <button
           onClick={() => setShowModal(true)}
-          className="inline-flex items-center gap-2 rounded-xl bg-brand px-5 py-2.5 text-sm font-semibold text-white hover:bg-brand-hover transition"
+          className="inline-flex items-center gap-2 rounded-action bg-brand px-5 py-2.5 text-sm font-semibold text-brand-ink hover:bg-brand-hover transition"
         >
           <Plus className="w-4 h-4" />
           Generate a podcast
@@ -81,9 +82,9 @@ export default function PodcastPage() {
       </div>
 
       {episodes.length === 0 ? (
-        <div className="rounded-2xl border-2 border-dashed border-line bg-surface/60 p-14 text-center space-y-4">
-          <div className="w-14 h-14 rounded-2xl bg-brand-soft text-brand flex items-center justify-center mx-auto">
-            <Mic2 className="w-7 h-7" />
+        <div className="rounded-2xl border-2 border-dashed border-line bg-surface2 p-14 text-center space-y-4">
+          <div className="w-14 h-14 rounded-2xl bg-brand-soft flex items-center justify-center mx-auto">
+            <StudyIcon name="podcast" size={32} />
           </div>
           <div>
             <h2 className="text-xl font-bold text-ink">No podcasts for this deck yet</h2>
@@ -93,7 +94,7 @@ export default function PodcastPage() {
           </div>
           <button
             onClick={() => setShowModal(true)}
-            className="inline-flex items-center gap-2 rounded-xl bg-brand px-6 py-2.5 text-sm font-semibold text-white hover:bg-brand-hover"
+            className="inline-flex items-center gap-2 rounded-action bg-brand px-6 py-2.5 text-sm font-semibold text-brand-ink hover:bg-brand-hover transition"
           >
             Generate your first podcast
           </button>
@@ -126,7 +127,7 @@ export default function PodcastPage() {
                       <Trash2 className="w-3.5 h-3.5" />
                     </button>
                   </div>
-                  <div className="flex flex-wrap items-center gap-2 text-[11px] text-muted">
+                  <div className="flex flex-wrap items-center gap-2 text-[11px] text-muted tabular-nums">
                     <span>{ep.podcast_type}</span>
                     <span>·</span>
                     <span>{formatMs(ep.duration_ms)}</span>

@@ -19,6 +19,10 @@ export interface BulkParseOptions {
 
 const LEADING_NUM_RE = /^\s*(?:\d+[.)]\s*|[-•*]\s+)/;
 
+export function unescapeDelimiter(raw: string): string {
+  return raw.replace(/\\n/g, "\n").replace(/\\t/g, "\t");
+}
+
 function splitCards(raw: string, delimiter: CardDelimiter, custom?: string): string[] {
   if (delimiter === "semicolon") {
     return raw.split(";").map((s) => s.trim()).filter(Boolean);
@@ -27,7 +31,11 @@ function splitCards(raw: string, delimiter: CardDelimiter, custom?: string): str
     return raw.split(/\r?\n\s*\r?\n/).map((s) => s.trim()).filter(Boolean);
   }
   if (delimiter === "custom" && custom) {
-    return raw.split(custom).map((s) => s.trim()).filter(Boolean);
+    const unescaped = unescapeDelimiter(custom);
+    if (unescaped === "\n\n") {
+      return raw.split(/\r?\n\s*\r?\n/).map((s) => s.trim()).filter(Boolean);
+    }
+    return raw.split(unescaped).map((s) => s.trim()).filter(Boolean);
   }
   return raw.split(/\r?\n/).map((s) => s.trim()).filter(Boolean);
 }
@@ -37,7 +45,11 @@ function resolveTermDelimiter(line: string, choice: TermDelimiter, custom?: stri
   if (choice === "comma") return ",";
   if (choice === "dash") return line.includes(" - ") ? " - " : line.includes("–") ? "–" : "-";
   if (choice === "colon") return ":";
-  if (choice === "custom" && custom) return custom;
+  if (choice === "custom" && custom) {
+    const unescaped = unescapeDelimiter(custom);
+    if (unescaped === "-") return line.includes(" - ") ? " - " : "-";
+    return unescaped;
+  }
 
   // auto-detect priority
   const candidates = ["\t", " - ", " – ", " — ", ": ", ":", ","];
